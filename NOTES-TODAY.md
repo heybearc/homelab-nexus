@@ -278,3 +278,17 @@ purpose: Scratchpad for today's discoveries (promote on /end-day)
 - Offboarded Authentik, Kimai, Plane, Vikunja, and BookStack. Public aliases removed. Workflow is `/offboard`.
 - Ops Hub Kimai timer still calls the removed app.
 - CT170 backup archives finished deleting. Other offboard archive deletes were started in the background.
+
+## 2026-11-28
+
+### Discoveries / Notes
+- VM105–108, CT151, CT203, and CT204 finished moving onto `truenas-zvol`. All seven are running. VM105 TPM moved during a short shutdown.
+- NFS `truenas-proxmox` still has the PBS cloud-init image and unused `151-pre-debian12`.
+- PBS datastore still has no snapshot for those guests. `truenas-backups` stays until it does.
+- `ansible/playbooks/enroll-production.yml` carries the Cloudigan Lab Management checklist. It does not switch traffic. Not committed.
+
+### Decisions to Promote
+- New production enrollment runs `enroll-production.yml` with the app group vars. A docs row is not enrollment.
+
+### Blockers / Risks
+- Do not drop either NFS export until PBS snapshots exist.

@@ -8,7 +8,7 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-PBS datastore `homelab` is the 4 TB iSCSI zvol `media-pool/proxmox/vm-110-disk-1`. Guest disks are mostly `truenas-zvol`. NFS `truenas-proxmox` still has VM105–108, CT151, CT203, and CT204. Do not remove either NFS export until those disks move and each guest has a PBS snapshot (D-HOMELAB-027).
+PBS datastore `homelab` is the 4 TB iSCSI zvol `media-pool/proxmox/vm-110-disk-1`. VM105–108, CT151, CT203, and CT204 are on `truenas-zvol` and running. NFS `truenas-proxmox` still has the PBS cloud-init image and unused `151-pre-debian12`. Do not remove either NFS export until each guest has a PBS snapshot (D-HOMELAB-027). `enroll-production.yml` carries the Cloudigan Lab Management checklist. It is not committed.
 
 ### Recent completions
 - ✅ **Offboard unused apps** — 2026-11-27. Authentik CT170, Kimai CT111, Plane CT184, Vikunja CT189, BookStack CT130. Containers, disks, NetBox, NPM, Technitium, Wix aliases, and their databases are gone. Workflow is `/offboard` (`scripts/ops/offboard-app.sh`).
