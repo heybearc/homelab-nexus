@@ -11,6 +11,7 @@
 Cloudigan Lab Management now covers every patch-ring guest. The enroll playbook is only for a blue-green pair. FactorPoint is enrolled. TheoShift blue CT134 and RLH blue CT203 are up. CT101 stays `onboot=0`. Ring 3 group `apps` replaced `retired` on prox1. Seven apps are accepted and not enrolled yet. HHV is offboarded.
 
 ### Recent completions
+- ✅ **HHV offboard** — 2026-11-30. CT198 and CT199 destroyed. Lab DNS, NPM, NetBox, Kuma, and HAProxy entries removed. No `hhv` database. Public name left on Cloudflare. Handoff is done. Registry and patch-cadence edits are still local.
 - ✅ **Offboard unused apps** — 2026-11-27. Authentik CT170, Kimai CT111, Plane CT184, Vikunja CT189, BookStack CT130. Containers, disks, NetBox, NPM, Technitium, Wix aliases, and their databases are gone. Workflow is `/offboard` (`scripts/ops/offboard-app.sh`).
 - ✅ **Uptime Kuma 2.5.12** — 2026-11-27. CT153 memory raised to 2 GB. Frontend installed from the published bundle.
 - ✅ **Leantime Cloudigan Internal** — 2026-11-27. Project 40 under Cloudigan IT Solutions LLC. Zammad, alerts, capture, bills, and timelog gaps write there (D-HOMELAB-025). n8n and ops-sync CT202 are live. Repo copies are not committed. Vikunja Inbox was not migrated.
@@ -43,7 +44,6 @@ Cloudigan Lab Management now covers every patch-ring guest. The enroll playbook 
 - None. RLH University is in `.cloudy-work/_cloudy-ops/handoffs/rlh-university.md`.
 
 ### Paused (unchanged)
-- **HHV DNS/NPM + Next.js app**
 - **Cloudigan Mail Gateway** — NPM + GitHub push
 - **Cloudigan Vault MSP**
 - **TIP Generator** — removed from the patch rotation. CT190 and CT191 are stopped, `onboot=0`, root disks on `truenas-zvol`.

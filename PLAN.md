@@ -44,7 +44,7 @@
 - [ ] **prox1 guest VLAN layout** — storage `10.92.2.5` is up, but guest VLAN 923 still shares `ens3f0` with storage.
 
 ### Low Priority
-- [ ] **HHV DNS/NPM + Next.js app**
+- [x] **HHV** — offboarded 2026-11-30. CT198 and CT199 destroyed. Public DNS left on Cloudflare.
 - [ ] **Cloudigan Mail Gateway** — NPM + GitHub push
 - [ ] **Cloudigan Vault MSP**
 - [x] **TIP Generator** — archived. CT190 and CT191 are stopped and removed from the patch rotation (2026-11-10).
