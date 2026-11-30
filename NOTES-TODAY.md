@@ -292,3 +292,41 @@ purpose: Scratchpad for today's discoveries (promote on /end-day)
 
 ### Blockers / Risks
 - Do not drop either NFS export until PBS snapshots exist.
+
+## 2026-11-30
+
+### Discoveries / Notes
+- FactorPoint is enrolled. Live stays blue CT185. Its stuck `snapshot-delete` lock was cleared.
+- CT181 failed to return from a Nov 29 reboot (pre-start hook exit 255) and stayed stopped. Started. Public API stays on green. Health is 200.
+- TheoShift blue CT134 and RLH blue CT203 were stopped on the same leftover `vzdump` snapshot lock. Both are up. CT134 `:3001` returns 307. CT203 `:3001` returns 200.
+- Production is every guest on a patch ring, not only the blue-green enroll playbook. Shared items are `onboot`, `truenas-zvol`, a PBS snapshot, and node exporter.
+- Ring 3 group `retired` is now `apps` (CT133, CT135, CT137, CT138, CT100, CT101). prox1 script matches.
+- CT101 `onboot` is 0. It stays stopped unless CT100 is dead.
+- First PBS snapshots today: LDC CT133 and CT135, Readarr, Radarr, Sonarr, SABnzbd, Calibre-Web, and Plex. PBS VM 110 has a daily job. The 4T disk stays `backup=0`.
+- HHV offboard is in the hhv handoff. CT198 was destroyed at 14:46.
+
+### Decisions to Promote
+- A patch ring is enough to call a guest production. The enroll playbook stays for a blue-green pair.
+- CT101 does not auto-boot.
+
+### Blockers / Risks
+- Seven blue-green apps are accepted and not yet run through `enroll-production.yml`. HHV is off that list.
+
+## 2026-11-30
+
+### Discoveries / Notes
+- FactorPoint is enrolled. Live stays blue CT185. Its stuck `snapshot-delete` lock was cleared.
+- CT181 failed to return from a Nov 29 reboot (pre-start hook exit 255) and stayed stopped. Started. Public API stays on green. Health is 200.
+- TheoShift blue CT134 and RLH blue CT203 were stopped on the same leftover `vzdump` snapshot lock. Both are up. CT134 `:3001` returns 307. CT203 `:3001` returns 200.
+- Production is every guest on a patch ring, not only the blue-green enroll playbook. Shared items are `onboot`, `truenas-zvol`, a PBS snapshot, and node exporter.
+- Ring 3 group `retired` is now `apps` (CT133, CT135, CT137, CT138, CT100, CT101). prox1 script matches.
+- CT101 `onboot` is 0. It stays stopped unless CT100 is dead.
+- First PBS snapshots today: LDC CT133 and CT135, Readarr, Radarr, Sonarr, SABnzbd, Calibre-Web, and Plex. PBS VM 110 has a daily job. The 4T disk stays `backup=0`.
+- HHV offboard is in the hhv handoff. CT198 was destroyed at 14:46.
+
+### Decisions to Promote
+- A patch ring is enough to call a guest production. The enroll playbook stays for a blue-green pair.
+- CT101 does not auto-boot.
+
+### Blockers / Risks
+- Seven blue-green apps are accepted and not yet run through `enroll-production.yml`. HHV is off that list.
