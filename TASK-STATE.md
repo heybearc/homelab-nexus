@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-01
 
 ---
 
@@ -8,7 +8,7 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Cloudigan Lab Management now covers every patch-ring guest. The enroll playbook is only for a blue-green pair. FactorPoint is enrolled. TheoShift blue CT134 and RLH blue CT203 are up. CT101 stays `onboot=0`. Ring 3 group `apps` replaced `retired` on prox1. Seven apps are accepted and not enrolled yet. HHV is offboarded.
+Production coverage, backups, monitoring, and the patch windows from 2026-12-01 are installed on prox1. Next is confirming the CT205 and CT206 PBS snapshots finished, then windows_exporter on VM105, VM107, and VM108.
 
 ### Recent completions
 - ✅ **HHV offboard** — 2026-11-30. CT198 and CT199 destroyed. Lab DNS, NPM, NetBox, Kuma, and HAProxy entries removed. No `hhv` database. Public name left on Cloudflare. Handoff is done. Registry and patch-cadence edits are still local.
@@ -74,7 +74,7 @@ Cloudigan Lab Management now covers every patch-ring guest. The enroll playbook 
 
 ## Uncommitted work
 
-- `scripts/ops/patch-cadence.sh` renames ring 3 `retired` to `apps`. `enroll-production.yml`, FactorPoint vars, and the lab-management doc are still uncommitted.
+- 2026-12-01 scripts, registry, and the lab-management doc are still uncommitted. This mid-day commit is the context files only.
 - Do not force-push.
 
 ---

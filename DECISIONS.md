@@ -242,6 +242,12 @@
 **Decision:** Remove those five apps with `/offboard`. Stay on PostgreSQL 17.12.
 **Consequences:** Containers, disks, NetBox, NPM, Technitium, and the Wix aliases are gone. The Ops Hub Kimai timer still points at the removed app.
 
+## D-HOMELAB-028: Production coverage is every live guest, and patch windows stay on weeknights
+**Date:** 2026-12-01
+**Context:** Backup jobs overlapped, snapshot-delete locks stuck, and the lab plan only enrolled blue-green apps. Postgres primary maintenance was still tied to Saturday.
+**Decision:** One PBS job per guest. A 10-minute healer clears a snapshot lock only when vzdump is not running. Critical alerts repeat every 30 minutes. Sunday promotes a pair after the standby health check. Postgres primary is Monday 21:00. A host that holds the primary is not rebooted. Windows Update is not applied by the QEMU ring.
+**Consequences:** Documenso and Leantime are production. TIP stays off. The PBS OS disk backs up to `truenas-backups`.
+
 ## D-HOMELAB-002: TIP Generator Template Management Approach
 **Date:** 2026-04-17
 **Context:** Word template needs to be reusable across projects with style preservation

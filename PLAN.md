@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-11-27
+**Last updated:** 2026-12-01
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -63,7 +63,7 @@ Functionality: access points are on CT142 site Home Network, not yet in Cloudiga
 
 ## Update train
 
-The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patches blue-green standbys only, not TIP Generator. Saturday promotes Postgres when the primary has packages, and prox1's host packages wait for a Saturday when Postgres needs nothing. TrueNAS is not applied by the cron. Do not reboot prox1 while CT131 is the primary outside that procedure. Guest migrate failure does not cancel a prox2 or prox3 host update.
+The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patches the standby and promotes that pair when health passes. Postgres primary is Monday 21:00. A host reboot is skipped while that node holds the primary. Saturday is prox1 only. TrueNAS is checked and not rebooted. TIP Generator is not in the rotation.
 
 ---
 

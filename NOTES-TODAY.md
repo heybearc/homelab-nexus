@@ -329,3 +329,10 @@ purpose: Scratchpad for today's discoveries (promote on /end-day)
 
 ### Blockers / Risks
 - Those 14 files have to be downloaded again. A library rescan will not repair them.
+
+### Mid-day
+- Duplicate PBS jobs `c9d7131d` and `64fc6b60` deleted. No guest is in two jobs. CT205 and CT206 have daily PBS jobs and vzdump was started. VM110 OS disk now targets `truenas-backups`.
+- Cleared snapshot-delete locks on CT131, CT132, CT136, CT138, and CT180. Healer is cronned every 10 minutes on prox1.
+- Prometheus 65 targets up, including Documenso, Leantime, Technitium, Omada, PBS, HAProxy standby, and prox2/prox3. Kuma has 64 active monitors. Critical ntfy repeat is 30 minutes.
+- Sunday patch-standby now promotes when health passes. Postgres primary moved to Monday 21:00. Host reboot skips the node that holds the primary. QEMU ring is Friday 19:30 and does not apply Windows Update.
+- Still open: windows_exporter on VM105, VM107, and VM108. Promtail missing on CT145, CT205, and CT206. APP-MAP has no Documenso or Leantime section. CT205/CT206 snapshots were not confirmed finished.
