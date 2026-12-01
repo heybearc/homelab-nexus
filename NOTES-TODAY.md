@@ -314,3 +314,18 @@ purpose: Scratchpad for today's discoveries (promote on /end-day)
 
 ### Blockers / Risks
 - Seven blue-green apps are accepted and not yet run through `enroll-production.yml`. HHV is off that list.
+
+## 2026-12-01
+
+### Discoveries / Notes
+- Show dialogue is in the center of 5.1. Plex and Jellyfin play left/right, so music remains and voices drop. Files are intact.
+- Plex CT128 is already `1.43.5.11079`. Public feed has no newer build. Release notes do not fix the center channel. Apple TV app `2026.23.1` notes do not either.
+- NVIDIA is still `550.163.01`. The Nov 26 prox1 reboot rebuilt that module for kernel `7.0.14-30-pve`. It did not change the driver.
+- Jellyfin CT122 is `12.4`, the current stable. Health is 200 locally and at `https://jellyfin.cloudigan.net/health`. Last transcode used CUDA plus `hevc_nvenc`. Audio stays on `libfdk_aac`.
+- Fourteen library files fail probe because the bytes are not video. Four MKVs start with zeros (Cloverfield remux, Last Jedi, Pets 2, Big Bang S12E24). Eight episode names are Windows `.lnk` shortcuts with about 7 MB stored. Two Strange New Worlds `.iso` files are RAR archives.
+
+### Decisions to Promote
+- None.
+
+### Blockers / Risks
+- Those 14 files have to be downloaded again. A library rescan will not repair them.
