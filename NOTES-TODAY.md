@@ -335,4 +335,17 @@ purpose: Scratchpad for today's discoveries (promote on /end-day)
 - Cleared snapshot-delete locks on CT131, CT132, CT136, CT138, and CT180. Healer is cronned every 10 minutes on prox1.
 - Prometheus 65 targets up, including Documenso, Leantime, Technitium, Omada, PBS, HAProxy standby, and prox2/prox3. Kuma has 64 active monitors. Critical ntfy repeat is 30 minutes.
 - Sunday patch-standby now promotes when health passes. Postgres primary moved to Monday 21:00. Host reboot skips the node that holds the primary. QEMU ring is Friday 19:30 and does not apply Windows Update.
-- Still open: windows_exporter on VM105, VM107, and VM108. Promtail missing on CT145, CT205, and CT206. APP-MAP has no Documenso or Leantime section. CT205/CT206 snapshots were not confirmed finished.
+- Closed the 2026-12-01 gaps. windows_exporter 0.25.1 is running on VM105, VM107, and VM108, and Prometheus scrapes all three. Promtail is active on CT145, CT205, and CT206. APP-MAP already had Documenso and Leantime. PBS vzdump 205 finished 08:16:40 and 206 finished 08:10:55, both TASK OK.
+
+## 2026-12-04
+
+### Discoveries / Notes
+- LDC production is `10.92.3.34`. Prometheus and HAProxy already use it. `10.92.3.23` is the Postgres RW VIP on CT131. `10.92.3.33` is the HAProxy VIP on CT136.
+- ERPNext CT207 is on prox2 at `10.92.3.86`. Public login returned 200. NPM forwards to port 8080. Wix CNAME `erp.cloudigan.net` points at `cloudigan.net`. Technitium A is `10.92.3.3`.
+- First PBS snapshot of CT207 finished 2026-12-02 16:08:14, TASK OK. MariaDB dump cron is 1:20 on prox2.
+
+### Decisions to Promote
+- D-HOMELAB-029. ERPNext v15 stays on MariaDB inside CT207. Stable ERPNext does not use the shared Postgres VIP.
+
+### Blockers / Risks
+- ERPNext playbook, registry, APP-MAP, and patch-cadence edits are local and not committed. The admin password stays in `ansible/secrets/erpnext.env`.

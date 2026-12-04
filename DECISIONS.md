@@ -248,6 +248,12 @@
 **Decision:** One PBS job per guest. A 10-minute healer clears a snapshot lock only when vzdump is not running. Critical alerts repeat every 30 minutes. Sunday promotes a pair after the standby health check. Postgres primary is Monday 21:00. A host that holds the primary is not rebooted. Windows Update is not applied by the QEMU ring.
 **Consequences:** Documenso and Leantime are production. TIP stays off. The PBS OS disk backs up to `truenas-backups`.
 
+## D-HOMELAB-029: ERPNext stays on MariaDB inside its guest
+**Date:** 2026-12-02
+**Context:** ERPNext CT207 was enrolled. The other apps use the Postgres RW VIP.
+**Decision:** ERPNext v15 uses MariaDB 11.8 in CT207. Do not point it at `10.92.3.23`. Postgres support is not in the stable release.
+**Consequences:** The guest PBS snapshot and the 1:20 MariaDB dump are the database copies.
+
 ## D-HOMELAB-002: TIP Generator Template Management Approach
 **Date:** 2026-04-17
 **Context:** Word template needs to be reusable across projects with style preservation

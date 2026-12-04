@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-04
 
 ---
 
@@ -8,9 +8,10 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Production coverage, backups, monitoring, and the patch windows from 2026-12-01 are installed on prox1. Next is confirming the CT205 and CT206 PBS snapshots finished, then windows_exporter on VM105, VM107, and VM108.
+ERPNext CT207 is live at https://erp.cloudigan.net. MariaDB stays in the guest (D-HOMELAB-029). First PBS snapshot finished 2026-12-02 16:08. Playbook and registry edits are local and not committed.
 
 ### Recent completions
+- ✅ **ERPNext** — 2026-12-02. CT207 `10.92.3.86` prox2. `frappe/erpnext:v15.127.0` plus MariaDB 11.8 and Redis. Public `https://erp.cloudigan.net/login` returned 200. Admin password is in `ansible/secrets/erpnext.env`. Tuesday business ring.
 - ✅ **HHV offboard** — 2026-11-30. CT198 and CT199 destroyed. Lab DNS, NPM, NetBox, Kuma, and HAProxy entries removed. No `hhv` database. Public name left on Cloudflare. Handoff is done. Registry and patch-cadence edits are still local.
 - ✅ **Offboard unused apps** — 2026-11-27. Authentik CT170, Kimai CT111, Plane CT184, Vikunja CT189, BookStack CT130. Containers, disks, NetBox, NPM, Technitium, Wix aliases, and their databases are gone. Workflow is `/offboard` (`scripts/ops/offboard-app.sh`).
 - ✅ **Uptime Kuma 2.5.12** — 2026-11-27. CT153 memory raised to 2 GB. Frontend installed from the published bundle.
