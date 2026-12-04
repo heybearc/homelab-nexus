@@ -49,6 +49,9 @@
     executable: /bin/bash
   changed_when: true
 
+- name: Install the Cloudigan login brand
+  ansible.builtin.include_tasks: configure-leantime-brand.yml
+
 - name: Wait for Leantime HTTP
   ansible.builtin.uri:
     url: "http://{{ leantime_ip }}:{{ leantime_port }}/"

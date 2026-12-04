@@ -1,0 +1,12 @@
+{
+  "name": "cloudigan/brand",
+  "description": "Cloudigan login page",
+  "version": "1.0.0",
+  "license": "proprietary",
+  "type": "leantime-plugin",
+  "homepage": "https://cloudigan.net",
+  "authors": [{ "name": "Cloudigan" }],
+  "require": {
+    "leantime/core": "^3.0"
+  }
+}
