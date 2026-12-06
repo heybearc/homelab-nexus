@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-06
 
 ---
 
@@ -8,9 +8,11 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-ERPNext CT207 is live at https://erp.cloudigan.net. MariaDB stays in the guest (D-HOMELAB-029). First PBS snapshot finished 2026-12-02 16:08. Playbook and registry edits are local and not committed.
+Jellyfin CT122 is running. prox1 now creates the NVIDIA UVM device nodes before HA and onboot guests (D-HOMELAB-030). The Leantime login brand is installed on CT206.
 
 ### Recent completions
+- ✅ **prox1 NVIDIA UVM boot** — 2026-12-06. `nvidia-uvm-nodes.service` is enabled. `pve-ha-lrm` and `pve-guests` wait for it. CT122 is running. `https://jellyfin.cloudigan.net` returned 200.
+- ✅ **Leantime login brand** — 2026-12-04. Reinstalled on CT206 from `ansible/leantime-brand/CloudiganBrand/`. Logo fills the blue panel and sits on the form column. Favicon is the Cloudigan gear.
 - ✅ **ERPNext** — 2026-12-02. CT207 `10.92.3.86` prox2. `frappe/erpnext:v15.127.0` plus MariaDB 11.8 and Redis. Public `https://erp.cloudigan.net/login` returned 200. Admin password is in `ansible/secrets/erpnext.env`. Tuesday business ring.
 - ✅ **HHV offboard** — 2026-11-30. CT198 and CT199 destroyed. Lab DNS, NPM, NetBox, Kuma, and HAProxy entries removed. No `hhv` database. Public name left on Cloudflare. Handoff is done. Registry and patch-cadence edits are still local.
 - ✅ **Offboard unused apps** — 2026-11-27. Authentik CT170, Kimai CT111, Plane CT184, Vikunja CT189, BookStack CT130. Containers, disks, NetBox, NPM, Technitium, Wix aliases, and their databases are gone. Workflow is `/offboard` (`scripts/ops/offboard-app.sh`).
@@ -75,7 +77,8 @@ ERPNext CT207 is live at https://erp.cloudigan.net. MariaDB stays in the guest (
 
 ## Uncommitted work
 
-- 2026-12-01 scripts, registry, and the lab-management doc are still uncommitted. This mid-day commit is the context files only.
+- 2026-12-06 Leantime brand files and `ansible/playbooks/configure-prox1-nvidia-uvm.yml` are local. The unit is already enabled on prox1. This checkpoint commits context files only.
+- 2026-12-01 scripts, registry, and the lab-management doc are still uncommitted.
 - Do not force-push.
 
 ---
@@ -86,7 +89,7 @@ ERPNext CT207 is live at https://erp.cloudigan.net. MariaDB stays in the guest (
 # Ops Hub Kimai timer still calls the removed app
 ```
 
-**Next action:** Point or remove the Ops Hub Kimai timer. Leave Postgres on 17.12. Leave the SG3428XMP unadopted.
+**Next action:** Commit the local Leantime brand and prox1 NVIDIA unit files. Point or remove the Ops Hub Kimai timer on a separate pass. Leave Postgres on 17.12. Leave the SG3428XMP unadopted.
 
 ---
 
@@ -103,5 +106,5 @@ ERPNext CT207 is live at https://erp.cloudigan.net. MariaDB stays in the guest (
 | Omada | CT142 `10.92.0.34` | **8 GB** RAM; `omada.cloudigan.net` |
 | Scrypted | CT180 `10.92.3.15` | Driveway `.184`, Garage `.189`, Front Porch `.190` |
 | Quote Builder | CT200/201 `.100`/`.101` | blue CT200 on prox3, green CT201 on prox1 |
-| Jellyfin | CT122 `10.92.3.20` | Intro Skipper 1.10.11.24; `jellyfin.cloudigan.net` |
+| Jellyfin | CT122 `10.92.3.20` | HA on prox1. UVM nodes from `nvidia-uvm-nodes.service` (D-HOMELAB-030) |
 | Plan | `.cursor/plans/3-node_cluster_architecture_*.plan.md` | Hybrid NFS + local |

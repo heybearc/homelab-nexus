@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-06
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -76,3 +76,4 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 - **TrueNAS media-pool** — interim; evacuate before disk rebuild
 - **NPM cert #30 expired** — tautulli NXDOMAIN
 - **Intro Skipper** — plugin loaded; analysis completion not confirmed
+- **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030, 2026-12-06). The unit is enabled on the host. The playbook is still local.

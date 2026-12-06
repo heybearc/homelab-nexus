@@ -254,6 +254,12 @@
 **Decision:** ERPNext v15 uses MariaDB 11.8 in CT207. Do not point it at `10.92.3.23`. Postgres support is not in the stable release.
 **Consequences:** The guest PBS snapshot and the 1:20 MariaDB dump are the database copies.
 
+## D-HOMELAB-030: prox1 creates NVIDIA UVM nodes before guests start
+**Date:** 2026-12-06
+**Context:** After the 2026-12-05 prox1 boot, the NVIDIA driver was loaded but `/dev/nvidia-uvm` and `/dev/nvidia-uvm-tools` did not exist. HA started Jellyfin CT122, the start failed, and the service stayed in error.
+**Decision:** `nvidia-uvm-nodes.service` runs `nvidia-modprobe -u` and finishes before `pve-ha-lrm` and `pve-guests`.
+**Consequences:** The unit is enabled on prox1. The files are `ansible/files/prox1/` and `ansible/playbooks/configure-prox1-nvidia-uvm.yml`.
+
 ## D-HOMELAB-002: TIP Generator Template Management Approach
 **Date:** 2026-04-17
 **Context:** Word template needs to be reusable across projects with style preservation
