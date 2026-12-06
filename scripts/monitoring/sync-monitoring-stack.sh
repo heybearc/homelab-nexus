@@ -58,11 +58,33 @@ if 'watchdog' not in receivers:
         'name': 'watchdog',
         'webhook_configs': [{'url': 'http://127.0.0.1:9099/webhook', 'send_resolved': False}],
     })
+if 'ntfy' not in receivers:
+    cfg.setdefault('receivers', []).append({
+        'name': 'ntfy',
+        'webhook_configs': [{'url': 'http://127.0.0.1:9099/notify', 'send_resolved': True}],
+    })
 
 routes = cfg.setdefault('route', {}).setdefault('routes', [])
+routes[:] = [r for r in routes if r.get('receiver') != 'ntfy']
+routes.insert(0, {
+    'receiver': 'ntfy',
+    'match_re': {'severity': 'warning|info'},
+    'continue': True,
+    'group_wait': '30s',
+    'group_interval': '5m',
+    'repeat_interval': '4h',
+})
+routes.insert(0, {
+    'receiver': 'ntfy',
+    'match': {'severity': 'critical'},
+    'continue': True,
+    'group_wait': '10s',
+    'group_interval': '1m',
+    'repeat_interval': '30m',
+})
 if not any(r.get('receiver') == 'watchdog' for r in routes):
     routes.insert(0, {
-        'match_re': {'alertname': 'ContainerDown|BotContainerDown'},
+        'match_re': {'alertname': 'HostMetricsDown|ContainerDown|BotContainerDown'},
         'receiver': 'watchdog',
         'continue': True,
         'group_wait': '10s',

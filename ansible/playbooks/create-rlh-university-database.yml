@@ -1,0 +1,62 @@
+---
+# Empty rlh_university database on the Postgres VIP. Password is not committed.
+#   cd ansible && ansible-playbook playbooks/create-rlh-university-database.yml
+
+- name: Create rlh_university database
+  hosts: localhost
+  gather_facts: false
+  vars:
+    homelab_ssh_config: "{{ playbook_dir }}/../../.cloudy-work/ssh_config_master.conf"
+    rlh_db_name: rlh_university
+    rlh_db_user: rlh_university
+    rlh_db_password: "{{ lookup('file', playbook_dir + '/../secrets/rlh-university-db-password') | trim }}"
+    rlh_pg_vip: 10.92.3.23
+  tasks:
+    - name: Require the database password file
+      assert:
+        that:
+          - rlh_db_password | length > 0
+        fail_msg: "ansible/secrets/rlh-university-db-password is empty"
+
+    - name: Create role and empty database on the VIP
+      shell: |
+        ssh -F {{ homelab_ssh_config }} -o HostName={{ rlh_pg_vip }} postgresql \
+          "sudo -u postgres psql -v ON_ERROR_STOP=1" <<'EOSQL'
+        DO $$
+        BEGIN
+          IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ rlh_db_user }}') THEN
+            CREATE ROLE {{ rlh_db_user }} WITH LOGIN PASSWORD '{{ rlh_db_password }}';
+          END IF;
+        END
+        $$;
+        SELECT 'CREATE DATABASE {{ rlh_db_name }} OWNER {{ rlh_db_user }}'
+          WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '{{ rlh_db_name }}')\gexec
+        GRANT ALL PRIVILEGES ON DATABASE {{ rlh_db_name }} TO {{ rlh_db_user }};
+        EOSQL
+      args:
+        executable: /bin/bash
+      no_log: true
+      register: rlh_db_create
+      changed_when: "'CREATE DATABASE' in rlh_db_create.stdout or 'CREATE ROLE' in rlh_db_create.stdout"
+
+    - name: Grant schema usage
+      shell: |
+        ssh -F {{ homelab_ssh_config }} -o HostName={{ rlh_pg_vip }} postgresql \
+          "sudo -u postgres psql -v ON_ERROR_STOP=1 -d {{ rlh_db_name }}" <<'EOSQL'
+        GRANT ALL ON SCHEMA public TO {{ rlh_db_user }};
+        ALTER DATABASE {{ rlh_db_name }} OWNER TO {{ rlh_db_user }};
+        EOSQL
+      args:
+        executable: /bin/bash
+      no_log: true
+
+    - name: Confirm the database exists
+      shell: |
+        ssh -F {{ homelab_ssh_config }} -o HostName={{ rlh_pg_vip }} postgresql \
+          "sudo -u postgres psql -tAc \"SELECT datname FROM pg_database WHERE datname='{{ rlh_db_name }}'\""
+      register: rlh_db_check
+      changed_when: false
+
+    - name: Show the database name only
+      debug:
+        msg: "database {{ rlh_db_check.stdout | trim }} exists on {{ rlh_pg_vip }}"

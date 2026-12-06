@@ -1,0 +1,62 @@
+---
+# NPM proxy hosts. The public DNS name is not created here.
+- name: Log in to NPM
+  uri:
+    url: "{{ npm_url }}/api/tokens"
+    method: POST
+    body_format: json
+    body:
+      identity: "{{ npm_email }}"
+      secret: "{{ npm_password }}"
+    status_code: 200
+    validate_certs: false
+  register: npm_login
+  no_log: true
+
+- name: List NPM proxy hosts
+  uri:
+    url: "{{ npm_url }}/api/nginx/proxy-hosts"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ npm_login.json.token }}"
+    validate_certs: false
+  register: npm_hosts
+  no_log: true
+
+- name: Create missing NPM proxy hosts
+  uri:
+    url: "{{ npm_url }}/api/nginx/proxy-hosts"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ npm_login.json.token }}"
+      Content-Type: application/json
+    body_format: json
+    body:
+      domain_names:
+        - "{{ item.domain }}"
+      forward_scheme: http
+      forward_host: "{{ item.host }}"
+      forward_port: "{{ item.port }}"
+      access_list_id: 0
+      certificate_id: 0
+      ssl_forced: false
+      caching_enabled: false
+      block_exploits: true
+      advanced_config: ""
+      meta:
+        letsencrypt_agree: false
+        dns_challenge: false
+      allow_websocket_upgrade: true
+      http2_support: true
+      hsts_enabled: false
+      hsts_subdomains: false
+    status_code: [201]
+    validate_certs: false
+  loop:
+    - { domain: "{{ bg_domain }}", host: "{{ bg_haproxy_vip }}", port: 80 }
+    - { domain: "{{ bg_blue_host }}", host: "{{ bg_blue.ip }}", port: "{{ bg_port }}" }
+    - { domain: "{{ bg_green_host }}", host: "{{ bg_green.ip }}", port: "{{ bg_port }}" }
+  loop_control:
+    label: "{{ item.domain }} → {{ item.host }}:{{ item.port }}"
+  when: item.domain not in (npm_hosts.json | map(attribute='domain_names') | flatten)
+  no_log: true

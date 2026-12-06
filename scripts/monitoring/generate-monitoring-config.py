@@ -50,10 +50,9 @@ def generate_scrape_configs(registry: dict) -> list[dict]:
         if not is_scraped(app):
             continue
         instances = app.get("instances") or []
-        if not instances:
-            continue
-        targets = [node_target(i, app, defaults) for i in instances]
-        jobs.append(
+        if instances:
+            targets = [node_target(i, app, defaults) for i in instances]
+            jobs.append(
             {
                 "job_name": f"node_{app['id'].replace('-', '_')}",
                 "static_configs": targets,

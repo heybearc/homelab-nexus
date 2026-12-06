@@ -29,16 +29,53 @@ body.loginpage .header.hidden-gt-sm {
     background: #ffffff !important;
     border-bottom: 1px solid #d7e6f5;
 }
-body.loginpage .regLeft .logo img,
-body.loginpage .header img,
-body.loginpage .regpanelinner > a img {
-    height: 72px !important;
+body.loginpage .regLeft .logo {
+    left: 32px !important;
+    margin: 0 !important;
+    top: 32px !important;
+    width: calc(100% - 64px) !important;
+}
+body.loginpage .regLeft .logo a {
+    display: block;
+    width: 100%;
+}
+body.loginpage .regLeft .logo img {
+    width: 100% !important;
+    height: auto !important;
+    max-width: none !important;
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 16px 20px;
+    box-sizing: border-box;
+    box-shadow: 0 10px 28px rgba(7, 30, 58, 0.22);
+}
+body.loginpage .header img {
+    height: 64px !important;
     width: auto !important;
-    max-width: 280px !important;
+    max-width: 100% !important;
     background: #ffffff;
     border-radius: 12px;
-    padding: 8px 14px;
-    box-shadow: 0 10px 28px rgba(7, 30, 58, 0.22);
+    padding: 6px 12px;
+    box-sizing: border-box;
+}
+body.loginpage .regpanelinner > a {
+    display: flex;
+    justify-content: center;
+    width: 550px;
+    max-width: 90vw;
+    margin: 0;
+}
+body.loginpage .regpanelinner > a img {
+    display: block !important;
+    width: 240px !important;
+    height: auto !important;
+    max-width: 78% !important;
+    margin: 24px auto 16px !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    object-fit: contain;
 }
 body.loginpage .socialProofContent {
     background: rgba(255, 255, 255, 0.16);
@@ -74,8 +111,9 @@ body.loginpage .regpanelinner #login .btn:hover {
         padding: 12px 16px !important;
     }
     body.loginpage .header img {
-        height: 52px !important;
-        max-width: min(240px, 78vw) !important;
+        height: 48px !important;
+        width: auto !important;
+        max-width: min(280px, 72vw) !important;
         box-shadow: none;
         margin: 0 !important;
     }
@@ -103,6 +141,14 @@ body.loginpage .regpanelinner #login .btn:hover {
 <script>
 document.addEventListener("DOMContentLoaded", function () {
     var logo = "{$logo}";
+    var favicon = "/userfiles/cloudigan-favicon.png?v=2";
+    var touchIcon = "/userfiles/cloudigan-apple-touch.png?v=2";
+    document.querySelectorAll('link[rel="shortcut icon"], link[rel="icon"]').forEach(function (link) {
+        link.href = favicon;
+    });
+    document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(function (link) {
+        link.href = touchIcon;
+    });
     document.querySelectorAll("body.loginpage .regLeft .logo img, body.loginpage .header img, body.loginpage .regpanelinner > a img").forEach(function (img) {
         img.src = logo;
         img.alt = "Cloudigan IT Solutions";

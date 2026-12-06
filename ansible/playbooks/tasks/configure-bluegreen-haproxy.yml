@@ -9,9 +9,19 @@
     - { src: ../templates/bluegreen-haproxy-frontend.cfg.j2, dest: "/tmp/bg-{{ bg_app_id }}-frontend.cfg" }
     - { src: ../templates/bluegreen-haproxy-backend.cfg.j2, dest: "/tmp/bg-{{ bg_app_id }}-backend.cfg" }
 
+- name: Find the node that owns HAProxy
+  ansible.builtin.shell: |
+    ssh -F {{ homelab_ssh_config }} prox1 'for n in prox1 prox2 prox3; do ssh -n $n "test -f /etc/pve/nodes/$n/lxc/{{ bg_haproxy_ctid }}.conf && echo $n" || true; done'
+  register: bg_haproxy_node_lookup
+  changed_when: false
+
+- name: Record HAProxy node
+  ansible.builtin.set_fact:
+    bg_haproxy_node: "{{ bg_haproxy_node_lookup.stdout_lines | last }}"
+
 - name: Check if backends already exist
   ansible.builtin.shell: |
-    ssh -F {{ homelab_ssh_config }} haproxy "grep -q 'backend {{ bg_backend_prefix }}-blue' /etc/haproxy/haproxy.cfg"
+    ssh -F {{ homelab_ssh_config }} haproxy "grep -Eq 'backend {{ bg_backend_prefix }}[-_]blue' /etc/haproxy/haproxy.cfg"
   register: haproxy_bg_exists
   changed_when: false
   failed_when: false
@@ -21,13 +31,13 @@
   block:
     - name: Copy fragments to HAProxy container
       shell: |
-        scp -F {{ homelab_ssh_config }} /tmp/bg-{{ bg_app_id }}-frontend.cfg prox:/tmp/bg-fe-{{ bg_app_id }}.cfg
-        scp -F {{ homelab_ssh_config }} /tmp/bg-{{ bg_app_id }}-backend.cfg prox:/tmp/bg-be-{{ bg_app_id }}.cfg
-        ssh -F {{ homelab_ssh_config }} prox "pct push {{ bg_haproxy_ctid }} /tmp/bg-fe-{{ bg_app_id }}.cfg /tmp/bg-fe.cfg && pct push {{ bg_haproxy_ctid }} /tmp/bg-be-{{ bg_app_id }}.cfg /tmp/bg-be.cfg"
+        scp -F {{ homelab_ssh_config }} /tmp/bg-{{ bg_app_id }}-frontend.cfg {{ bg_haproxy_node }}:/tmp/bg-fe-{{ bg_app_id }}.cfg
+        scp -F {{ homelab_ssh_config }} /tmp/bg-{{ bg_app_id }}-backend.cfg {{ bg_haproxy_node }}:/tmp/bg-be-{{ bg_app_id }}.cfg
+        ssh -F {{ homelab_ssh_config }} {{ bg_haproxy_node }} "pct push {{ bg_haproxy_ctid }} /tmp/bg-fe-{{ bg_app_id }}.cfg /tmp/bg-fe.cfg && pct push {{ bg_haproxy_ctid }} /tmp/bg-be-{{ bg_app_id }}.cfg /tmp/bg-be.cfg"
 
     - name: Insert ACLs, routes, and backends via Python
       shell: |
-        ssh -F {{ homelab_ssh_config }} prox "pct exec {{ bg_haproxy_ctid }} -- python3 - <<'PY'
+        ssh -F {{ homelab_ssh_config }} {{ bg_haproxy_node }} "pct exec {{ bg_haproxy_ctid }} -- python3 - <<'PY'
         from pathlib import Path
         cfg = Path('/etc/haproxy/haproxy.cfg')
         text = cfg.read_text()
@@ -81,11 +91,12 @@
 
     - name: Validate and reload HAProxy
       shell: |
-        ssh -F {{ homelab_ssh_config }} prox "pct exec {{ bg_haproxy_ctid }} -- bash -c 'haproxy -c -f /etc/haproxy/haproxy.cfg && systemctl reload haproxy'"
+        ssh -F {{ homelab_ssh_config }} {{ bg_haproxy_node }} "pct exec {{ bg_haproxy_ctid }} -- bash -c 'haproxy -c -f /etc/haproxy/haproxy.cfg && systemctl reload haproxy'"
 
 - name: Initialize deployment state (BLUE LIVE)
+  when: bg_haproxy_write_state | default(true) | bool
   shell: |
-    ssh -F {{ homelab_ssh_config }} prox "pct exec {{ bg_haproxy_ctid }} -- bash -c '
+    ssh -F {{ homelab_ssh_config }} {{ bg_haproxy_node }} "pct exec {{ bg_haproxy_ctid }} -- bash -c '
       echo \"{\\\"prod\\\":\\\"blue\\\",\\\"live\\\":\\\"blue\\\",\\\"standby\\\":\\\"green\\\",\\\"switchCount\\\":0}\" > /var/lib/haproxy/{{ bg_state_file }}
     '"
   changed_when: true

@@ -7,7 +7,9 @@
 #   ring2                 Friday 21:00 — HAProxy, Postgres replica, Vaultwarden backup then primary
 #   ring3                 Tuesday 21:00 — one single-container group
 #   host prox2|prox3|prox1
-#   saturday              Saturday 02:00 — one environment-down target
+#   saturday              Saturday 02:00 — prox1, then TrueNAS check. Postgres primary is Monday 21:00.
+#   promote-pending       Monday 07:30 — switch pairs whose Sunday health check failed
+#   qemu                  Friday 19:30 — PBS apt, Windows guest-agent check
 #   promote <app>         health-gated traffic switch, then patch the old live node
 #   postgres-primary      promote the replica, VIP follows, rebuild the old primary as replica
 #   postgres-replica
@@ -28,6 +30,13 @@ NTFY_URL="${NTFY_URL:-https://push.cloudigan.net/homelab-patches}"
 TRUENAS="truenas_admin@10.92.0.3"
 VIP=10.92.3.33
 PINS="100 101 122 128 131"
+# Current releases. check lists anything older. It does not upgrade them.
+DEBIAN_TARGET=trixie
+DEBIAN_VER=13
+UBUNTU_TARGET=resolute
+UBUNTU_VER=26.04
+PVE_MAJOR=9
+NODE_MAJOR=20
 
 # app|acl|blue_ct|green_ct|port|health_path
 PAIRS=(
@@ -35,22 +44,21 @@ PAIRS=(
   "factorpoint|is_factorpoint|185|187|3001|/"
   "cloudigan-api|is_cloudigan_api|181|182|3000|/health"
   "cloudigan-mail|is_cloudigan_mail|196|197|3020|/health"
-  "hhv|is_hhv|198|199|3001|/"
   "chapter-hub|is_chapter_hub|193|194|3001|/"
   "cloudigan-quote-builder|is_cloudigan_quote_builder|200|201|3001|/"
+  "rlh-university|is_rlh_university|203|204|3001|/"
 )
 
 # name|ct ids
 RING3=(
-  "media|120 124 125 127 129 130"
-  "business|111 141 153 152 189 184 186 202"
-  "identity|170"
+ "media|120 124 125 127 129 "
+ "business|141 153 152 186 202 205 206 207"
   "automation|188"
   "edge|140 145 121 142"
-  "data|192 115 183 119 110 150"
+  "data|192 115 183 119 150"
   "cameras|180"
   "gpu|122 128"
-  "retired|133 135 137 138 100 101"
+  "apps|133 135 137 138 100 101"
 )
 
 MODE="${1:-check}"
@@ -69,6 +77,8 @@ ssh_gate() {
     "/usr/local/sbin/patch-cadence.sh ring2"|\
     "/usr/local/sbin/patch-cadence.sh ring3"|\
     "/usr/local/sbin/patch-cadence.sh saturday"|\
+    "/usr/local/sbin/patch-cadence.sh promote-pending"|\
+    "/usr/local/sbin/patch-cadence.sh qemu"|\
     "/usr/local/sbin/patch-cadence.sh host prox2"|\
     "/usr/local/sbin/patch-cadence.sh host prox3"|\
     "/usr/local/sbin/patch-cadence.sh host prox1"|\
@@ -83,9 +93,9 @@ ssh_gate() {
     "/usr/local/sbin/patch-cadence.sh promote factorpoint"|\
     "/usr/local/sbin/patch-cadence.sh promote cloudigan-api"|\
     "/usr/local/sbin/patch-cadence.sh promote cloudigan-mail"|\
-    "/usr/local/sbin/patch-cadence.sh promote hhv"|\
     "/usr/local/sbin/patch-cadence.sh promote chapter-hub"|\
-    "/usr/local/sbin/patch-cadence.sh promote cloudigan-quote-builder")
+    "/usr/local/sbin/patch-cadence.sh promote cloudigan-quote-builder"|\
+    "/usr/local/sbin/patch-cadence.sh promote rlh-university")
       exec ${SSH_ORIGINAL_COMMAND}
       ;;
     *)
@@ -234,8 +244,51 @@ health_ct() {
 
 notify() {
   local summary
-  summary="$(tail -n 30 "$LOG")"
+  if grep -q '^WEEKLY ' "$LOG"; then
+    summary="$(awk '/^WEEKLY /{p=1} p' "$LOG")"
+  else
+    summary="$(tail -n 30 "$LOG")"
+  fi
   curl -fsS --max-time 10 -H "Title: Homelab ${MODE}${TARGET:+ $TARGET} ${STAMP}" -d "$summary" "$NTFY_URL" >/dev/null 2>&1 || true
+}
+
+# One apt update. Prints OS, PVE, PENDING, SKIP, and NODE. SKIP is the
+# dist-upgrade set that apt-get upgrade will not install.
+inventory_b64() {
+  base64 <<'EOS' | tr -d '\n'
+. /etc/os-release
+printf 'ID=%s\n' "${ID:-unknown}"
+printf 'OS=%s\n' "${VERSION_CODENAME:-unknown}"
+printf 'VER=%s\n' "${VERSION_ID:-unknown}"
+if command -v pveversion >/dev/null 2>&1; then
+  printf 'PVE=%s\n' "$(pveversion 2>/dev/null | awk -F/ '{print $2}')"
+fi
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq >/tmp/apt-update.err 2>&1 || true
+printf 'PENDING=%s\n' "$(apt-get -s upgrade 2>/dev/null | grep -c '^Inst' || true)"
+apt-get -s upgrade 2>/dev/null | awk '/^Inst /{print $2}' | sort -u > /tmp/patch-upgrade.list
+apt-get -s dist-upgrade 2>/dev/null | awk '/^Inst /{print $2}' | sort -u > /tmp/patch-dist.list
+printf 'SKIP=%s\n' "$(comm -13 /tmp/patch-upgrade.list /tmp/patch-dist.list | paste -sd, -)"
+if command -v node >/dev/null 2>&1; then
+  printf 'NODE=%s\n' "$(node -v 2>/dev/null | sed 's/^v//' | cut -d. -f1)"
+fi
+EOS
+}
+
+inv_field() {
+  printf '%s\n' "$2" | awk -F= -v k="$1" '$1==k {print substr($0, length(k)+2); exit}'
+}
+
+inventory_ct() {
+  local node="$1" id="$2" b64
+  b64="$(inventory_b64)"
+  run_node "$node" "pct exec $id -- bash -c 'echo $b64 | base64 -d | bash'"
+}
+
+inventory_host() {
+  local node="$1" b64
+  b64="$(inventory_b64)"
+  run_node "$node" "bash -c 'echo $b64 | base64 -d | bash'"
 }
 
 replication_ok() {
@@ -248,17 +301,56 @@ replication_ok() {
   '
 }
 
+note_group() {
+  local key="$1" item="$2"
+  if [[ -n "${group[$key]:-}" ]]; then
+    group[$key]="${group[$key]}, ${item}"
+  else
+    group[$key]="$item"
+  fi
+}
+
 mode_check() {
   log "CHECK ${STAMP}"
-  local line name status node id count
+  local line name status node id count out family os ver skip node_major pve pve_major pkg key held app
+  local -A group=()
+  local -a node_drift=()
   while read -r line; do
     status="${line%% *}"
     id="$(printf '%s\n' "$line" | awk '{print $2}')"
     name="$(printf '%s\n' "$line" | awk '{print $3}')"
     node="$(printf '%s\n' "$line" | awk '{print $4}')"
     [[ "$status" == "running" ]] || continue
-    count="$(pending_count "$node" "$id")"
-    log "CT ${id} ${name} ${node} pending=${count:-ERR}"
+    if ! out="$(inventory_ct "$node" "$id")"; then
+      log "CT ${id} ${name} ${node} pending=ERR"
+      continue
+    fi
+    count="$(last_int "$(inv_field PENDING "$out")")"
+    family="$(inv_field ID "$out")"
+    os="$(inv_field OS "$out")"
+    ver="$(inv_field VER "$out")"
+    skip="$(inv_field SKIP "$out")"
+    node_major="$(inv_field NODE "$out")"
+    log "CT ${id} ${name} ${node} ${family:-unknown} ${os:-unknown} ${ver:-unknown} pending=${count:-ERR}"
+    case "$family" in
+      debian) [[ "$os" == "$DEBIAN_TARGET" ]] || note_group "OS ${family} ${os} ${ver} -> ${DEBIAN_TARGET} ${DEBIAN_VER}" "CT${id} ${name}" ;;
+      ubuntu) [[ "$ver" == "$UBUNTU_VER" ]] || note_group "OS ${family} ${os} ${ver} -> ${UBUNTU_TARGET} ${UBUNTU_VER}" "CT${id} ${name}" ;;
+    esac
+    held=""
+    app=""
+    if [[ -n "$skip" ]]; then
+      for pkg in ${skip//,/ }; do
+        case "$pkg" in
+          linux-*|pve-kernel*|pve-firmware*|proxmox-kernel*|firmware-*|nvidia-*|libnvidia-*) held="${held:+$held,}${pkg}" ;;
+          *) app="${app:+$app,}${pkg}" ;;
+        esac
+      done
+    fi
+    [[ -n "$held" ]] && note_group "HELD CT${id} ${name}" "$held"
+    [[ -n "$app" ]] && note_group "APP CT${id} ${name}" "$app"
+    if [[ -n "$node_major" && "$node_major" != "$NODE_MAJOR" ]]; then
+      node_drift+=("CT${id} ${name} node=${node_major}")
+    fi
   done < <(pvesh get /cluster/resources --type vm --output-format json | python3 -c '
 import json,sys
 rows=[]
@@ -271,9 +363,67 @@ print("\n".join(rows))
 ')
   local host
   for host in prox1 prox2 prox3; do
-    log "HOST ${host} pending=$(host_pending "$host")"
+    if ! out="$(inventory_host "$host")"; then
+      log "HOST ${host} pending=ERR"
+      continue
+    fi
+    count="$(last_int "$(inv_field PENDING "$out")")"
+    family="$(inv_field ID "$out")"
+    os="$(inv_field OS "$out")"
+    ver="$(inv_field VER "$out")"
+    pve="$(inv_field PVE "$out")"
+    pve_major="${pve%%.*}"
+    skip="$(inv_field SKIP "$out")"
+    log "HOST ${host} ${family:-unknown} ${os:-unknown} ${ver:-unknown} pve=${pve:-unknown} pending=${count:-ERR}"
+    case "$family" in
+      debian) [[ "$os" == "$DEBIAN_TARGET" ]] || note_group "OS ${family} ${os} ${ver} -> ${DEBIAN_TARGET} ${DEBIAN_VER}" "HOST ${host}" ;;
+      ubuntu) [[ "$ver" == "$UBUNTU_VER" ]] || note_group "OS ${family} ${os} ${ver} -> ${UBUNTU_TARGET} ${UBUNTU_VER}" "HOST ${host}" ;;
+    esac
+    if [[ -n "$pve_major" && "$pve_major" != "$PVE_MAJOR" ]]; then
+      note_group "OS proxmox ${pve} -> ${PVE_MAJOR}" "HOST ${host}"
+    fi
+    held=""
+    app=""
+    if [[ -n "$skip" ]]; then
+      for pkg in ${skip//,/ }; do
+        case "$pkg" in
+          linux-*|pve-kernel*|pve-firmware*|proxmox-kernel*|firmware-*|nvidia-*|libnvidia-*) held="${held:+$held,}${pkg}" ;;
+          *) app="${app:+$app,}${pkg}" ;;
+        esac
+      done
+    fi
+    [[ -n "$held" ]] && note_group "HELD HOST ${host}" "$held"
+    [[ -n "$app" ]] && note_group "APP HOST ${host}" "$app"
   done
   mode_truenas_check
+  if [[ -n "${TRUENAS_WEEKLY:-}" ]]; then
+    note_group "OS truenas" "$TRUENAS_WEEKLY"
+  fi
+  log "WEEKLY targets debian=${DEBIAN_TARGET} ubuntu=${UBUNTU_VER} pve=${PVE_MAJOR} node=${NODE_MAJOR}"
+  log "WEEKLY OS-UPGRADE (listed only, not applied)"
+  local saw_os=0 saw_app=0
+  while IFS= read -r key; do
+    case "$key" in
+      OS\ *) saw_os=1; log "WEEKLY ${key}: ${group[$key]}" ;;
+    esac
+  done < <(printf '%s\n' "${!group[@]}" | sort)
+  [[ "$saw_os" == "0" ]] && log "WEEKLY OS-UPGRADE none"
+  log "WEEKLY APP-NOT-APPLIED (apt upgrade will not install these; not applied)"
+  while IFS= read -r key; do
+    case "$key" in
+      APP\ *) saw_app=1; log "WEEKLY ${key}: ${group[$key]}" ;;
+      HELD\ *) log "WEEKLY ${key}: ${group[$key]}" ;;
+    esac
+  done < <(printf '%s\n' "${!group[@]}" | sort)
+  [[ "$saw_app" == "0" ]] && log "WEEKLY APP-NOT-APPLIED none"
+  log "WEEKLY NODE-DRIFT (pinned major is ${NODE_MAJOR}; not changed)"
+  if [[ ${#node_drift[@]} -eq 0 ]]; then
+    log "WEEKLY NODE-DRIFT none"
+  else
+    for line in "${node_drift[@]}"; do
+      log "WEEKLY NODE ${line}"
+    done
+  fi
   log "PAIRS"
   local spec acl blue green port path stand backend
   for spec in "${PAIRS[@]}"; do
@@ -295,9 +445,12 @@ mode_plan() {
   log "Wed 21:00 host prox2 pending=$(host_pending prox2)"
   log "Thu 21:00 host prox3 pending=$(host_pending prox3)"
   log "Fri 21:00 ring2 haproxy CT136=$(pending_count "$(ct_node 136)" 136) CT139=$(pending_count "$(ct_node 139)" 139) replica=$(pending_count "$(ct_node 151)" 151) vaultwarden-backup=$(pending_count "$(ct_node 172)" 172) vaultwarden-primary=$(pending_count "$(ct_node 171)" 171)"
-  log "Sat 02:00 saturday postgres-primary=$(pending_count prox1 131) prox1=$(host_pending prox1)"
+  log "Mon 21:00 postgres-primary on $(guest_node lxc 131)"
+  log "Sat 02:00 saturday prox1=$(host_pending prox1)"
   mode_truenas_check
-  log "Sun 02:10 patch-standby (no traffic switch)"
+  log "Sun 02:10 patch-standby, then promote when the standby health check passes"
+  log "Mon 07:30 promote-pending"
+  log "Fri 19:30 qemu"
   log "Not on the cron: promote, truenas-apply. TIP Generator CT190/CT191 are stopped and are not in the rotation."
   if [[ -f "$STATE_DIR/HOLD" ]]; then
     log "HOLD is set — apply modes will no-op"
@@ -306,20 +459,86 @@ mode_plan() {
 
 mode_patch_standby() {
   log "PATCH-STANDBY ${STAMP}"
-  local spec name acl blue green port path stand backend
+  local spec name acl blue green port path stand backend pending
+  pending="$STATE_DIR/promote-pending"
+  : > "$pending"
   for spec in "${PAIRS[@]}"; do
     IFS='|' read -r name acl blue green port path <<<"$spec"
     backend="$(live_backend "$acl")"
     stand="$(standby_ct "$acl" "$blue" "$green")"
     if [[ -z "$stand" ]]; then
       log "SKIP ${name} could not read HAProxy backend ${backend:-empty}"
+      echo "$name" >> "$pending"
       continue
     fi
     log "PAIR ${name} live_backend=${backend} standby=CT${stand}"
-    upgrade_ct "$stand" || continue
-    health_ct "$stand" "$port" "$path" || log "WARN ${name} standby health failed — traffic stays"
+    upgrade_ct "$stand" || { echo "$name" >> "$pending"; continue; }
+    if ! health_ct "$stand" "$port" "$path"; then
+      log "WARN ${name} standby health failed — traffic stays"
+      echo "$name" >> "$pending"
+      continue
+    fi
+    mode_promote "$name" || echo "$name" >> "$pending"
   done
-  log "Traffic was not switched. Live nodes were not patched."
+  if [[ -s "$pending" ]]; then
+    log "PENDING $(paste -sd, "$pending")"
+  else
+    log "Every standby that passed health was promoted."
+  fi
+}
+
+mode_promote_pending() {
+  local pending="$STATE_DIR/promote-pending" app left
+  if [[ ! -s "$pending" ]]; then
+    log "no pairs waiting"
+    return 0
+  fi
+  left="$(mktemp)"
+  while read -r app; do
+    [[ -n "$app" ]] || continue
+    mode_promote "$app" || echo "$app" >> "$left"
+  done < "$pending"
+  mv "$left" "$pending"
+}
+
+mode_qemu() {
+  local id node
+  for id in 105 106 107 108 110; do
+    node="$(guest_node qemu "$id")"
+    if [[ -z "$node" ]]; then
+      log "ABORT VM${id} node unknown"
+      continue
+    fi
+    if ! run_node "$node" "qm guest cmd $id ping" >/dev/null 2>&1; then
+      log "ABORT VM${id} qemu guest agent is not answering"
+      continue
+    fi
+    log "AGENT VM${id} ok on ${node}"
+    if [[ "$id" == "110" ]]; then
+      local raw n
+      raw="$(run_node "$node" "qm guest exec $id --timeout 180 -- bash -lc 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq >/tmp/apt-update.err 2>&1; apt-get -s upgrade 2>/dev/null | grep -c ^Inst || true'")"
+      n="$(printf '%s\n' "$raw" | python3 -c 'import json,sys,re
+raw=sys.stdin.read()
+try:
+    data=json.loads(raw[raw.find("{"):])
+    text=data.get("out-data") or ""
+except Exception:
+    text=raw
+nums=re.findall(r"\d+", text)
+print(nums[-1] if nums else "ERR")
+')"
+      if [[ "$n" == "0" ]]; then
+        log "no patches available VM110"
+      elif [[ "$n" == "ERR" ]]; then
+        log "ABORT VM110 pending count failed"
+      else
+        log "UPGRADE VM110 pending=${n}"
+        run_node "$node" "qm guest exec $id --timeout 1800 -- bash -lc 'export DEBIAN_FRONTEND=noninteractive; apt-get upgrade -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold'" || log "ABORT VM110 apt failed"
+      fi
+    else
+      log "VM${id} Windows updates stay on the guest. This ring checks the agent only."
+    fi
+  done
 }
 
 vip_on() {
@@ -417,20 +636,22 @@ pg_recovery() {
 }
 
 pg_identify() {
-  local a b
-  a="$(pg_recovery prox1 131)"
-  b="$(pg_recovery prox3 151)"
+  local n131 n151 a b
+  n131="$(guest_node lxc 131)"
+  n151="$(guest_node lxc 151)"
+  a="$(pg_recovery "$n131" 131)"
+  b="$(pg_recovery "$n151" 151)"
   if [[ "$a" == "f" && "$b" == "t" ]]; then
-    PG_P_NODE=prox1; PG_P_ID=131; PG_P_IP=10.92.3.21
-    PG_R_NODE=prox3; PG_R_ID=151; PG_R_IP=10.92.3.31
+    PG_P_NODE="$n131"; PG_P_ID=131; PG_P_IP=10.92.3.21
+    PG_R_NODE="$n151"; PG_R_ID=151; PG_R_IP=10.92.3.31
   elif [[ "$a" == "t" && "$b" == "f" ]]; then
-    PG_P_NODE=prox3; PG_P_ID=151; PG_P_IP=10.92.3.31
-    PG_R_NODE=prox1; PG_R_ID=131; PG_R_IP=10.92.3.21
+    PG_P_NODE="$n151"; PG_P_ID=151; PG_P_IP=10.92.3.31
+    PG_R_NODE="$n131"; PG_R_ID=131; PG_R_IP=10.92.3.21
   else
-    log "ABORT postgres roles unclear CT131=${a:-empty} CT151=${b:-empty}"
+    log "ABORT postgres roles unclear CT131=${a:-empty} on ${n131:-unknown} CT151=${b:-empty} on ${n151:-unknown}"
     return 1
   fi
-  log "POSTGRES primary=CT${PG_P_ID} ${PG_P_IP} replica=CT${PG_R_ID} ${PG_R_IP}"
+  log "POSTGRES primary=CT${PG_P_ID} on ${PG_P_NODE} replica=CT${PG_R_ID} on ${PG_R_NODE}"
 }
 
 pg_caught_up() {
@@ -586,13 +807,13 @@ pg_switch() {
   # Old primary is stopped. Rebuild it from the promoted node before it can boot the old data directory.
   PG_R_NODE="$old_p_node"
   PG_R_ID="$old_p_id"
+  PG_R_IP="$(ct_ip "$PG_R_NODE" "$PG_R_ID")"
   if [[ "$PG_R_ID" == "131" ]]; then
-    PG_R_IP=10.92.3.21
-    PG_P_NODE=prox3; PG_P_ID=151; PG_P_IP=10.92.3.31
+    PG_P_ID=151; PG_P_IP=10.92.3.31
   else
-    PG_R_IP=10.92.3.31
-    PG_P_NODE=prox1; PG_P_ID=131; PG_P_IP=10.92.3.21
+    PG_P_ID=131; PG_P_IP=10.92.3.21
   fi
+  PG_P_NODE="$(guest_node lxc "$PG_P_ID")"
   pg_rebuild_replica || return 1
   n="$(pending_count "$PG_R_NODE" "$PG_R_ID")"
   if [[ "$n" != "0" && "$n" != "ERR" ]]; then
@@ -914,6 +1135,14 @@ mode_host() {
     log "ABORT ${node} pending count failed"
     return 1
   fi
+  if ! pg_identify; then
+    log "ABORT ${node} host patch waits until postgres roles are known"
+    return 1
+  fi
+  if [[ "$PG_P_NODE" == "$node" ]]; then
+    log "ABORT ${node} holds the postgres primary CT${PG_P_ID}. Monday 21:00 moves it before this host reboots."
+    return 1
+  fi
   log "HOST ${node} pending=${pending} drain to ${dest}"
   if [[ "$node" == "prox1" ]]; then
     hold_nvidia
@@ -991,10 +1220,12 @@ mode_truenas_check() {
   status="$(truenas_ssh "midclt call update.check_available" 2>/dev/null || echo unavailable)"
   ver="${ver//\"/}"
   log "TRUENAS ${ver} update=${status}"
-  if printf '%s' "$status" | grep -q UNAVAILABLE; then
+  TRUENAS_WEEKLY=""
+  if printf '%s' "$status" | grep -qi unavailable; then
     log "no patches available truenas"
   else
     log "TrueNAS reports an update. It is not applied from the cron. A reboot pauses every guest disk."
+    TRUENAS_WEEKLY="TrueNAS ${ver} update available"
   fi
 }
 
@@ -1021,12 +1252,7 @@ mode_truenas_apply() {
 
 mode_saturday() {
   local n
-  PG_DID_WORK=0
-  mode_postgres_primary || return 1
-  if [[ "$PG_DID_WORK" == "1" ]]; then
-    log "saturday stopped after the postgres procedure"
-    return 0
-  fi
+  log "saturday does not patch postgres. That window is Monday 21:00."
   n="$(host_pending prox1)"
   if [[ "$n" == "ERR" ]]; then
     log "ABORT saturday could not read prox1"
@@ -1130,6 +1356,8 @@ case "$MODE" in
   check) mode_check || rc=$? ;;
   plan) mode_plan || rc=$? ;;
   patch-standby) mode_patch_standby || rc=$? ;;
+  promote-pending) mode_promote_pending || rc=$? ;;
+  qemu) mode_qemu || rc=$? ;;
   ring2) mode_ring2 || rc=$? ;;
   ring3) mode_ring3 || rc=$? ;;
   host) mode_host "$TARGET" || rc=$? ;;
@@ -1145,7 +1373,7 @@ case "$MODE" in
   return) mode_return "$TARGET" || rc=$? ;;
   promote) mode_promote "$TARGET" || rc=$? ;;
   *)
-    echo "usage: patch-cadence.sh check|plan|patch-standby|ring2|ring3|host <node>|saturday|promote <app>|postgres-primary|postgres-replica|haproxy|vaultwarden-backup|vaultwarden-primary|truenas-check|truenas-apply" >&2
+    echo "usage: patch-cadence.sh check|plan|patch-standby|promote-pending|ring2|ring3|host <node>|saturday|qemu|promote <app>|postgres-primary|postgres-replica|haproxy|vaultwarden-backup|vaultwarden-primary|truenas-check|truenas-apply" >&2
     exit 2
     ;;
 esac

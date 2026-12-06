@@ -1,0 +1,20 @@
+---
+# prox1 creates /dev/nvidia-uvm only after nvidia-modprobe -u.
+# HA starts Jellyfin CT122 at boot and errors when those nodes are missing.
+- name: Create NVIDIA UVM nodes before GPU containers start
+  hosts: localhost
+  gather_facts: false
+  vars:
+    homelab_ssh_config: "{{ playbook_dir }}/../../.cloudy-work/ssh_config_master.conf"
+  tasks:
+    - name: Install the boot unit and ordering drop-ins
+      ansible.builtin.shell: |
+        set -euo pipefail
+        scp -F {{ homelab_ssh_config }} {{ playbook_dir }}/../files/prox1/nvidia-uvm-nodes.service prox:/etc/systemd/system/nvidia-uvm-nodes.service
+        ssh -F {{ homelab_ssh_config }} prox "mkdir -p /etc/systemd/system/pve-ha-lrm.service.d /etc/systemd/system/pve-guests.service.d"
+        scp -F {{ homelab_ssh_config }} {{ playbook_dir }}/../files/prox1/nvidia-uvm.conf prox:/etc/systemd/system/pve-ha-lrm.service.d/nvidia-uvm.conf
+        scp -F {{ homelab_ssh_config }} {{ playbook_dir }}/../files/prox1/nvidia-uvm.conf prox:/etc/systemd/system/pve-guests.service.d/nvidia-uvm.conf
+        ssh -F {{ homelab_ssh_config }} prox "systemctl daemon-reload && systemctl enable --now nvidia-uvm-nodes.service"
+      args:
+        executable: /bin/bash
+      changed_when: true

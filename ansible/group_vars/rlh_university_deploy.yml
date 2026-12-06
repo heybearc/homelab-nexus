@@ -1,0 +1,57 @@
+---
+# The RLH University — deploy-bluegreen-app.yml
+# Public name university.cloudigan.net points at NPM 10.92.3.3.
+# NPM proxies it to HAProxy 10.92.3.33:80.
+#
+#   cd ansible && ansible-playbook playbooks/create-rlh-university-database.yml
+#   cd ansible && ansible-playbook playbooks/deploy-bluegreen-app.yml \
+#     -e @group_vars/rlh_university_deploy.yml
+
+bg_app_id: rlh-university
+bg_app_name: The RLH University
+bg_app_short: rlh-university
+bg_domain: university.cloudigan.net
+bg_public_url: "https://university.cloudigan.net"
+bg_blue_host: rlh-university-blue.cloudigan.net
+bg_green_host: rlh-university-green.cloudigan.net
+bg_acl: is_rlh_university
+bg_backend_prefix: rlh-university
+bg_state_file: rlh-university-deployment-state.json
+
+bg_path: /opt/rlh-university
+bg_repo: https://github.com/heybearc/rlh-university.git
+bg_branch: main
+bg_src_local: "{{ lookup('env', 'HOME') }}/Projects/rlh-university"
+bg_deploy_type: nextjs
+bg_port: 3001
+bg_health_path: /
+bg_db_name: rlh_university
+bg_db_user: rlh_university
+bg_function: utility
+container_template: "local:vztmpl/ubuntu-24.04-standard_24.04-2_amd64.tar.zst"
+bg_memory: 2048
+bg_cores: 2
+bg_disk: 16
+
+bg_blue:
+  name: rlh-university-blue
+  ctid: 203
+  ip: 10.92.3.102
+  pm2_name: rlh-university-blue
+
+bg_green:
+  name: rlh-university-green
+  ctid: 204
+  ip: 10.92.3.103
+  pm2_name: rlh-university-green
+
+bg_configure_dns: false
+bg_publish_public_dns: false
+skip_dns: true
+bg_configure_monitoring: true
+bg_skip_netbox: false
+bg_skip_npm: false
+bg_skip_wix_dns: true
+
+bg_env_extra:
+  DATABASE_URL: "postgresql://rlh_university:{{ lookup('file', playbook_dir + '/../secrets/rlh-university-db-password') | trim }}@10.92.3.23:5432/rlh_university"

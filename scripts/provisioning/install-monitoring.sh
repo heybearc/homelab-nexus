@@ -15,7 +15,7 @@ LOKI_URL="${LOKI_URL:-http://10.92.3.2:3100}"
 echo "Installing monitoring agents on CT$CTID..."
 
 # Install node_exporter
-ssh root@$PROXMOX_HOST "pct exec $CTID -- bash -c '
+ssh -n root@$PROXMOX_HOST "pct exec $CTID -- bash -c '
     apt-get update -qq
     apt-get install -y -qq wget tar unzip > /dev/null 2>&1
     
@@ -54,7 +54,7 @@ EOF
 '"
 
 # Install promtail
-ssh root@$PROXMOX_HOST "pct exec $CTID -- bash -c '
+ssh -n root@$PROXMOX_HOST "pct exec $CTID -- bash -c '
     set -euo pipefail
     apt-get install -y -qq unzip >/dev/null 2>&1 || true
     cd /tmp

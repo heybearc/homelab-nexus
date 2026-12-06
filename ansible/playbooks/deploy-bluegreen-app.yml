@@ -152,6 +152,10 @@
     - name: Configure HAProxy
       ansible.builtin.include_tasks: tasks/configure-bluegreen-haproxy.yml
 
+    - name: Configure NPM proxy hosts
+      when: not (bg_skip_npm | bool)
+      ansible.builtin.include_tasks: tasks/configure-bluegreen-npm.yml
+
     - name: Configure Technitium DNS
       when: bg_configure_dns | bool
       ansible.builtin.include_tasks: tasks/configure-bluegreen-dns.yml
@@ -176,3 +180,10 @@
           - "Next: add MCP APPS entry for {{ bg_app_id }}; NPM → {{ bg_haproxy_vip }}:80"
           - "Next: remove .no-auto-deploy in app repo; deploy_to_standby"
           - "Doc: documentation/BLUEGREEN-APP-ANSIBLE.md"
+
+- name: Enroll the new containers for production backup
+  ansible.builtin.import_playbook: enroll-production.yml
+  vars:
+    lab_guests:
+      - "{{ bg_blue.ctid }}"
+      - "{{ bg_green.ctid }}"

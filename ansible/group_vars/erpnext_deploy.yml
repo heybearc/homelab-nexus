@@ -1,0 +1,50 @@
+---
+# ERPNext (single LXC, not blue-green).
+# Public name erp.cloudigan.net. MariaDB and Redis run in the same container.
+# Subnet 10.92.3.0/24 + vmbr0923. Root disk on truenas-zvol.
+# Guest is the current Ubuntu LTS template. App image is pinned.
+
+erpnext_name: erpnext
+erpnext_ctid: 207
+erpnext_function: utility
+erpnext_ip: "10.92.3.86"
+erpnext_cidr: 24
+erpnext_gateway: "10.92.3.1"
+erpnext_bridge: vmbr0923
+erpnext_memory: 8192
+erpnext_cores: 4
+erpnext_disk: 48
+erpnext_port: 8080
+erpnext_domain: erp.cloudigan.net
+erpnext_app_url: "https://erp.cloudigan.net"
+erpnext_image: "frappe/erpnext:v15.127.0"
+erpnext_image_tag: "v15.127.0"
+erpnext_mariadb_image: "mariadb:11.8"
+erpnext_redis_image: "redis:8.6-alpine"
+erpnext_template: local:vztmpl/ubuntu-26.04-standard_26.04-1_amd64.tar.zst
+erpnext_template_file: ubuntu-26.04-standard_26.04-1_amd64.tar.zst
+erpnext_storage: truenas-zvol
+erpnext_node: prox2
+
+erpnext_nameserver: "10.92.3.10"
+erpnext_searchdomain: cloudigan.net
+
+erpnext_dns_target_ip: "10.92.3.3"
+erpnext_npm_real_ip: "10.92.3.3"
+
+erpnext_secrets_file: "{{ playbook_dir }}/../secrets/erpnext.env"
+erpnext_backup_storage: pbs
+erpnext_backup_schedule: daily
+
+technitium_url: "{{ lookup('env', 'TECHNITIUM_URL') | default('http://10.92.3.10:5380', true) }}"
+technitium_api_token: "{{ lookup('env', 'TECHNITIUM_API_TOKEN') | default('', true) }}"
+
+npm_url: "{{ lookup('env', 'NPM_URL') | default('http://10.92.3.3:81', true) }}"
+npm_email: "{{ lookup('env', 'NPM_EMAIL') | default('admin@cloudigan.net', true) }}"
+npm_password: "{{ lookup('env', 'NPM_PASSWORD') | default('', true) }}"
+npm_ssl: true
+
+netbox_url: "{{ lookup('env', 'NETBOX_URL') | default('http://10.92.3.18', true) }}"
+netbox_token: "{{ lookup('env', 'NETBOX_TOKEN') | default('', true) }}"
+
+homelab_ssh_config: "{{ playbook_dir }}/../../.cloudy-work/ssh_config_master.conf"

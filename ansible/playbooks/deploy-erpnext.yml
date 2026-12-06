@@ -1,0 +1,86 @@
+---
+- name: Deploy ERPNext
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../group_vars/erpnext_deploy.yml
+  tasks:
+    - name: Require Netbox and NPM credentials
+      ansible.builtin.assert:
+        that:
+          - netbox_token | length > 0
+          - npm_password | length > 0
+        fail_msg: "Set NETBOX_TOKEN and NPM_PASSWORD in homelab-nexus/.env and source it before this playbook."
+
+    - name: Show the plan
+      ansible.builtin.debug:
+        msg:
+          - "CT{{ erpnext_ctid }} {{ erpnext_name }} @ {{ erpnext_ip }} on {{ erpnext_node }} storage {{ erpnext_storage }}"
+          - "https://{{ erpnext_domain }} → NPM → {{ erpnext_ip }}:{{ erpnext_port }}"
+          - "Image {{ erpnext_image }} with {{ erpnext_mariadb_image }} and {{ erpnext_redis_image }}"
+
+    - name: Create the LXC
+      ansible.builtin.include_tasks: tasks/create-erpnext-lxc.yml
+
+    - name: Register in Netbox
+      ansible.builtin.include_tasks: tasks/netbox-register-container.yml
+      vars:
+        nb_container_name: "{{ erpnext_name }}"
+        nb_ctid: "{{ erpnext_ctid }}"
+        nb_ip: "{{ erpnext_ip }}"
+        nb_function: "{{ erpnext_function }}"
+        nb_cores: "{{ erpnext_cores }}"
+        nb_memory: "{{ erpnext_memory }}"
+        nb_disk: "{{ erpnext_disk }}"
+        nb_netbox_comment: "ERPNext | {{ erpnext_domain }} | CT{{ erpnext_ctid }}"
+        nb_dns_name: "{{ erpnext_domain }}"
+
+    - name: Load or create secrets
+      ansible.builtin.include_tasks: tasks/configure-erpnext-secrets.yml
+
+    - name: Install and start ERPNext
+      ansible.builtin.include_tasks: tasks/configure-erpnext-node.yml
+
+    - name: Schedule backups
+      ansible.builtin.include_tasks: tasks/configure-erpnext-backup.yml
+
+    - name: Configure NPM
+      ansible.builtin.include_tasks: tasks/configure-erpnext-npm.yml
+
+    - name: Keep the internal A record pointed at NPM
+      ansible.builtin.uri:
+        url: "{{ technitium_url }}/api/zones/records/add"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          token: "{{ technitium_api_token }}"
+          domain: "{{ erpnext_domain }}"
+          type: A
+          ipAddress: "{{ erpnext_dns_target_ip }}"
+          ttl: 300
+          overwrite: "true"
+          ptr: "false"
+        return_content: true
+        status_code: [200]
+      when: technitium_api_token | length > 8
+      no_log: true
+
+    - name: Add an SSH alias
+      ansible.builtin.blockinfile:
+        path: "{{ homelab_ssh_config }}"
+        marker: "# {mark} ANSIBLE MANAGED ERPNEXT"
+        block: |
+          Host erpnext erp
+              HostName {{ erpnext_ip }}
+              Port 22
+              User root
+              IdentityFile ~/.ssh/homelab_root
+              IdentitiesOnly yes
+              AddKeysToAgent yes
+
+    - name: Deployment summary
+      ansible.builtin.debug:
+        msg:
+          - "ERPNext CT{{ erpnext_ctid }} is at http://{{ erpnext_ip }}:{{ erpnext_port }}"
+          - "Public URL https://{{ erpnext_domain }}"
+          - "Administrator password is in ansible/secrets/erpnext.env"

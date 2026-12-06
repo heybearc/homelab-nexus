@@ -1,0 +1,16 @@
+---
+description: When an app is called production, enroll it on the Cloudigan Lab Management plan and carry the ops checklist
+alwaysApply: true
+---
+
+# Cloudigan Lab Management
+
+**Plan:** `_cloudy-ops/policy/cloudigan-lab-management.md` in Cloudy-Work. In an app repo the same file is `.cloudy-work/_cloudy-ops/policy/cloudigan-lab-management.md`. Until that submodule commit is checked out here, use `documentation/CLOUDIGAN-LAB-MANAGEMENT.md`.
+
+When the user says an app **is production**, names **Cloudigan Lab Management**, or says to **put it on the plan**:
+
+1. Read the plan. Add the app to the enrolled table if it is missing.
+2. Run `ansible/playbooks/enroll-production.yml -e @group_vars/<app>_deploy.yml`. That playbook carries the checklist: identity, edge, database, PBS backup, boot, metrics, Uptime Kuma, the patch ring, and the standby release path. It does not switch traffic. A docs note is not done.
+3. Record each item done, still open, or blocked, with the evidence (host, job, URL, commit).
+4. Leave traffic on the current live node. `switch_traffic` only when the user asks.
+5. Apps not in the enrolled table are outside this plan.

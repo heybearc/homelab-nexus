@@ -1,7 +1,7 @@
 ---
 # Ensure app exists in monitoring/apps-registry.yaml (idempotent; no PyYAML required)
 - name: Check apps-registry for {{ bg_app_id }}
-  ansible.builtin.command: grep -q "id: {{ bg_app_id }}$" {{ homelab_nexus_root }}/monitoring/apps-registry.yaml
+  ansible.builtin.command: "grep -q 'id: {{ bg_app_id }}$' {{ homelab_nexus_root }}/monitoring/apps-registry.yaml"
   register: bg_registry_exists
   changed_when: false
   failed_when: false

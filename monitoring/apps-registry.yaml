@@ -58,14 +58,6 @@ apps:
     uptime:
       - { name: "Cloudigan Mail (Public)", url: "https://mail.cloudigan.net/health" }
 
-  - id: hhv
-    tier: production
-    instances:
-      - { instance: hhv-blue, ctid: 198, ip: 10.92.3.98 }
-      - { instance: hhv-green, ctid: 199, ip: 10.92.3.99 }
-    uptime:
-      - { name: "HHV Blue (Internal Health)", url: "http://10.92.3.98:3001/health" }
-
   - id: tip-generator
     tier: production
     state: archived
@@ -81,37 +73,37 @@ apps:
       - { instance: cloudigan-quote-builder-blue, ctid: 200, ip: 10.92.3.100 }
       - { instance: cloudigan-quote-builder-green, ctid: 201, ip: 10.92.3.101 }
     uptime:
-      - { name: "cloudigan-quote-builder (Public)", url: "https://quotes.cloudigan.net" }
+      - { name: "Quote Builder (Public)", url: "https://quotes.cloudigan.net" }
 
   - id: rlh-university
     tier: production
     instances:
       - { instance: rlh-university-blue, ctid: 203, ip: 10.92.3.102 }
       - { instance: rlh-university-green, ctid: 204, ip: 10.92.3.103 }
+    uptime:
+      - { name: "RLH University (Public)", url: "https://university.cloudigan.net" }
 
-  # ── Archived / decommissioned (kept for history + cleanup checklist) ───
+  # CT101 is the stopped bot standby. It stays out of this list so the watchdog does not start it.
   - id: quantshift
     tier: production
-    state: archived
     instances:
       - { instance: qs-primary, ctid: 100, ip: 10.92.3.27 }
-      - { instance: qs-standby, ctid: 101, ip: 10.92.3.28 }
       - { instance: qs-blue, ctid: 137, ip: 10.92.3.29 }
       - { instance: qs-green, ctid: 138, ip: 10.92.3.30 }
     bot_metrics:
       - { instance: qs-primary, ctid: 100, ip: 10.92.3.27, ports: [9200, 9201] }
-      - { instance: qs-standby, ctid: 101, ip: 10.92.3.28, ports: [9200, 9201] }
     redis_exporter:
       - { instance: qs-primary, ctid: 100, ip: 10.92.3.27, port: 9121 }
+    uptime:
+      - { name: "QuantShift Dashboard (Public)", url: "https://quantshift.io" }
 
   - id: ldc-tools
     tier: production
-    state: archived
     instances:
-      - { instance: ldc-prod, ctid: 133, ip: 10.92.3.23 }
+      - { instance: ldc-prod, ctid: 133, ip: 10.92.3.34 }
       - { instance: ldc-staging, ctid: 135, ip: 10.92.3.25 }
     uptime:
-      - { name: "LDC Tools Production (Public)", url: "https://ldctools.com", active: false }
+      - { name: "LDC Tools Production (Public)", url: "https://ldctools.com" }
 
   # ── Infrastructure ──────────────────────────────────────────────────────
   - id: postgresql
@@ -199,6 +191,8 @@ apps:
     tier: infrastructure
     instances:
       - { instance: zammad, ctid: 186, ip: 10.92.3.77 }
+    uptime:
+      - { name: "Zammad (Public)", url: "https://support.cloudigan.net" }
 
   - id: librenms
     tier: infrastructure
@@ -215,6 +209,8 @@ apps:
     tier: media
     instances:
       - { instance: plex, ctid: 128, ip: 10.92.3.17 }
+    uptime:
+      - { name: "Plex (Public)", url: "https://plex.cloudigan.net" }
 
   - id: jellyfin
     tier: media
@@ -252,7 +248,7 @@ apps:
     tier: media
     instances:
       - { instance: ops-stack, ctid: 202, ip: 10.92.3.83 }
-    uptime_kuma:
+    uptime:
       - { name: "Ops Hub (Public)", url: "https://ops.cloudigan.net" }
       - { name: "ntfy push (Public)", url: "https://push.cloudigan.net" }
 
@@ -260,12 +256,16 @@ apps:
     tier: media
     instances:
       - { instance: scrypted, ctid: 180, ip: 10.92.3.15 }
+    uptime:
+      - { name: "Scrypted (Public)", url: "https://scrypted.cloudigan.net" }
 
   - id: vaultwarden
     tier: media
     instances:
       - { instance: vaultwarden-blue, ctid: 171, ip: 10.92.3.94 }
       - { instance: vaultwarden-green, ctid: 172, ip: 10.92.3.95 }
+    uptime:
+      - { name: "Vaultwarden (Public)", url: "https://vaultwarden.cloudigan.net" }
 
   - id: chapter-hub-dev
     tier: sandbox
@@ -276,7 +276,6 @@ apps:
   # ── External / special scrape targets ───────────────────────────────────
   - id: truenas
     tier: infrastructure
-    state: paused
     custom_jobs:
       - job_name: truenas
         targets: ["localhost:9200"]
@@ -285,7 +284,6 @@ apps:
 
   - id: windows-cloudy-renvis01
     tier: infrastructure
-    state: paused
     custom_jobs:
       - job_name: windows-servers
         targets: ["10.92.4.2:9182"]
@@ -293,11 +291,86 @@ apps:
 
   - id: windows-justin-win11
     tier: infrastructure
-    state: paused
     custom_jobs:
-      - job_name: windows-workstations
+      - job_name: windows-justin-win11
         targets: ["10.92.4.3:9182"]
         labels: { instance: justin-win11, os: windows, vm_id: "105", monitor: "false" }
+    ping:
+      - { name: "VM105 justin-win11", host: 10.92.4.3 }
+
+  - id: windows-cory-win
+    tier: infrastructure
+    custom_jobs:
+      - job_name: windows-cory-win
+        targets: ["10.92.1.1:9182"]
+        labels: { instance: cory-win, os: windows, vm_id: "107", monitor: "false" }
+    ping:
+      - { name: "VM107 cory-win", host: 10.92.1.1 }
+
+  - id: windows-dc-01
+    tier: infrastructure
+    custom_jobs:
+      - job_name: windows-dc-01
+        targets: ["10.92.0.10:9182"]
+        labels: { instance: dc-01, os: windows, vm_id: "108", monitor: "false" }
+    ping:
+      - { name: "VM108 dc-01", host: 10.92.0.10 }
+
+  - id: documenso
+    tier: production
+    instances:
+      - { instance: documenso, ctid: 205, ip: 10.92.3.5 }
+    uptime:
+      - { name: "Documenso (Public)", url: "https://sign.cloudigan.net" }
+
+  - id: leantime
+    tier: production
+    instances:
+      - { instance: leantime, ctid: 206, ip: 10.92.3.84 }
+    uptime:
+      - { name: "Leantime (Public)", url: "https://work.cloudigan.net" }
+
+  - id: erpnext
+    tier: production
+    instances:
+      - { instance: erpnext, ctid: 207, ip: 10.92.3.86 }
+    uptime:
+      - { name: "ERPNext (Public)", url: "https://erp.cloudigan.net" }
+
+  - id: omada
+    tier: infrastructure
+    instances:
+      - { instance: omada-controller, ctid: 142, ip: 10.92.0.34 }
+    uptime:
+      - { name: "Omada (Public)", url: "https://omada.cloudigan.net" }
+
+  - id: technitium
+    tier: infrastructure
+    instances:
+      - { instance: technitium-primary, ctid: 145, ip: 10.92.3.10 }
+    uptime:
+      - { name: "Technitium (Public)", url: "https://dns.cloudigan.net" }
+
+  - id: pbs
+    tier: infrastructure
+    instances:
+      - { instance: pbs, ctid: 110, ip: 10.92.3.35 }
+    uptime:
+      - { name: "PBS (Public)", url: "https://pbs.cloudigan.net" }
+    ping:
+      - { name: "VM110 pbs", host: 10.92.3.35 }
+
+  - id: proxmox
+    tier: infrastructure
+    instances: []
+    custom_jobs:
+      - job_name: node_proxmox
+        targets: ["10.92.0.5:9100", "10.92.0.6:9100", "10.92.0.7:9100"]
+        labels: { instance: proxmox, app: proxmox, monitor: "false" }
+    ping:
+      - { name: "Proxmox prox1", host: 10.92.0.5 }
+      - { name: "Proxmox prox2", host: 10.92.0.6 }
+      - { name: "Proxmox prox3", host: 10.92.0.7 }
 
 decommission_checklist:
   - Run ./scripts/ops/offboard-app.sh <app-id> --fqdn <name> [--database <name>] --apply

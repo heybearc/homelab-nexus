@@ -53,6 +53,8 @@ vikunja_api_url: "{{ lookup('env', 'VIKUNJA_API_URL') | default('https://tasks.c
 vikunja_api_token: "{{ lookup('env', 'VIKUNJA_API_TOKEN') | default('', true) }}"
 kimai_api_token: "{{ lookup('env', 'KIMAI_API_TOKEN') | default('', true) }}"
 kimai_api_user: "{{ lookup('env', 'KIMAI_API_USER') | default('cory@cloudigan.com', true) }}"
+leantime_api_url: "{{ lookup('env', 'LEANTIME_API_URL') | default('https://work.cloudigan.net', true) }}"
+leantime_api_key: "{{ lookup('env', 'LEANTIME_API_KEY') | default('', true) }}"
 
 homelab_ssh_config: "{{ playbook_dir }}/../../.cloudy-work/ssh_config_master.conf"
 homelab_ssh_pubkey: "{{ lookup('file', lookup('env', 'HOME') + '/.ssh/homelab_root.pub') }}"

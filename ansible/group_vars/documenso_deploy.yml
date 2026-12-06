@@ -18,7 +18,7 @@ documenso_domain: sign.cloudigan.net
 documenso_image: "documenso/documenso:v2.22.0"
 documenso_template: local:vztmpl/ubuntu-24.04-standard_24.04-2_amd64.tar.zst
 documenso_storage: truenas-zvol
-documenso_node: prox1
+documenso_node: prox2
 
 documenso_nameserver: "10.92.3.10"
 documenso_nameserver_secondary: "10.92.3.203"

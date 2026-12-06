@@ -1,0 +1,85 @@
+---
+- name: Install Docker in the LXC
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} "pct exec {{ erpnext_ctid }} -- bash -c '
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq
+      apt-get install -y -qq ca-certificates curl
+      if ! command -v docker >/dev/null; then
+        curl -fsSL https://get.docker.com | sh
+        systemctl enable --now docker
+      fi
+      mkdir -p /opt/erpnext
+    '"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Render compose and env locally
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - src: ../templates/erpnext-compose.yml.j2
+      dest: /tmp/erpnext-compose.yml
+    - src: ../templates/erpnext.env.j2
+      dest: /tmp/erpnext.env
+  no_log: true
+
+- name: Copy compose and env into the LXC
+  ansible.builtin.shell: |
+    set -euo pipefail
+    scp -F {{ homelab_ssh_config }} /tmp/erpnext-compose.yml /tmp/erpnext.env {{ erpnext_node }}:/tmp/
+    ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} "pct push {{ erpnext_ctid }} /tmp/erpnext-compose.yml /opt/erpnext/docker-compose.yml && pct push {{ erpnext_ctid }} /tmp/erpnext.env /opt/erpnext/.env && pct exec {{ erpnext_ctid }} -- chmod 600 /opt/erpnext/.env && rm -f /tmp/erpnext.env /tmp/erpnext-compose.yml"
+    rm -f /tmp/erpnext.env /tmp/erpnext-compose.yml
+  args:
+    executable: /bin/bash
+  no_log: true
+
+- name: Start ERPNext
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} "pct exec {{ erpnext_ctid }} -- bash -c 'cd /opt/erpnext && docker compose pull && docker compose up -d'"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Create the ERPNext site when it is missing
+  ansible.builtin.shell: |
+    set -euo pipefail
+    remote() {
+      ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} "pct exec {{ erpnext_ctid }} -- bash -c '$1'"
+    }
+    ready=0
+    for _ in $(seq 1 60); do
+      if remote 'cd /opt/erpnext && docker compose exec -T backend bench --version' >/dev/null 2>&1; then
+        ready=1
+        break
+      fi
+      sleep 10
+    done
+    test "$ready" = 1
+    if remote 'cd /opt/erpnext && docker compose exec -T backend bash -lc "test -d sites/{{ erpnext_domain }}"'; then
+      echo "site exists"
+      exit 0
+    fi
+    remote 'cd /opt/erpnext && docker compose exec -T backend bench new-site {{ erpnext_domain }} --mariadb-user-host-login-scope=% --db-root-password {{ erpnext_db_password }} --admin-password {{ erpnext_admin_password }} --install-app erpnext --set-default'
+    remote 'cd /opt/erpnext && docker compose exec -T backend bench --site {{ erpnext_domain }} set-config host_name {{ erpnext_app_url }}'
+  args:
+    executable: /bin/bash
+  no_log: true
+  changed_when: true
+
+- name: Wait for ERPNext HTTP
+  ansible.builtin.uri:
+    url: "http://{{ erpnext_ip }}:{{ erpnext_port }}/login"
+    headers:
+      Host: "{{ erpnext_domain }}"
+    status_code: [200, 301, 302, 303, 307]
+    follow_redirects: none
+  register: erpnext_http
+  until: erpnext_http.status in [200, 301, 302, 303, 307]
+  retries: 40
+  delay: 15

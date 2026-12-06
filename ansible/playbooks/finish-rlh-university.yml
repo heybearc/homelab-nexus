@@ -1,0 +1,57 @@
+---
+# NetBox, NPM, HAProxy, and internal DNS for an RLH pair that already exists.
+# Does not create the public A record for rlh-university.cloudigan.net.
+#
+#   set -a && source ../.env && set +a
+#   ansible-playbook playbooks/finish-rlh-university.yml -e @group_vars/rlh_university_deploy.yml
+
+- name: Finish RLH University registration
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../group_vars/bluegreen_app_defaults.yml
+  vars:
+    npm_url: "{{ lookup('env', 'NPM_URL') }}"
+    npm_email: "{{ lookup('env', 'NPM_EMAIL') }}"
+    npm_password: "{{ lookup('env', 'NPM_PASSWORD') }}"
+    netbox_token: "{{ lookup('env', 'NETBOX_TOKEN') }}"
+  tasks:
+    - name: Re-derive naming helpers
+      set_fact:
+        bg_acl: "{{ bg_acl | default('is_' + (bg_app_id | replace('-', '_'))) }}"
+        bg_backend_prefix: "{{ bg_backend_prefix | default(bg_app_id) }}"
+        bg_state_file: "{{ bg_state_file | default(bg_app_id + '-deployment-state.json') }}"
+
+    - name: Register containers in Netbox
+      ansible.builtin.include_tasks: tasks/netbox-register-container.yml
+      loop:
+        - "{{ bg_blue }}"
+        - "{{ bg_green }}"
+      loop_control:
+        loop_var: node
+        label: "{{ node.name }}"
+      vars:
+        nb_container_name: "{{ node.name }}"
+        nb_ctid: "{{ node.ctid }}"
+        nb_ip: "{{ node.ip }}"
+        nb_function: "{{ bg_function }}"
+        nb_cores: "{{ bg_cores }}"
+        nb_memory: "{{ bg_memory }}"
+        nb_disk: "{{ bg_disk }}"
+        nb_netbox_comment: "{{ bg_app_name }} blue-green | CT{{ node.ctid }}"
+
+    - name: Configure NPM proxy hosts
+      ansible.builtin.include_tasks: tasks/configure-bluegreen-npm.yml
+
+    - name: Configure HAProxy
+      ansible.builtin.include_tasks: tasks/configure-bluegreen-haproxy.yml
+
+    - name: Add internal host DNS only
+      shell: |
+        DNS_ZONE={{ bg_dns_zone }} {{ dns_scripts }}/technitium-api.sh add {{ item.host }} {{ item.ip }}
+      loop:
+        - { host: rlh-university-blue, ip: "{{ bg_blue.ip }}" }
+        - { host: rlh-university-green, ip: "{{ bg_green.ip }}" }
+      loop_control:
+        label: "{{ item.host }}.{{ bg_dns_zone }}"
+      changed_when: false

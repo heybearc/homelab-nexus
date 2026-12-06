@@ -12,7 +12,9 @@
 - name: Install the Cloudigan login brand
   ansible.builtin.shell: |
     set -euo pipefail
-    ssh -F {{ homelab_ssh_config }} {{ leantime_node }} "pct push {{ leantime_ctid }} /tmp/cloudigan-brand.tar /tmp/cloudigan-brand.tar && pct exec {{ leantime_ctid }} -- bash -c 'rm -rf /tmp/CloudiganBrand && mkdir -p /tmp/CloudiganBrand && tar -C /tmp/CloudiganBrand -xf /tmp/cloudigan-brand.tar && docker cp /tmp/CloudiganBrand leantime:/var/www/html/app/Plugins/ && docker cp /tmp/CloudiganBrand/cloudigan-logo.png leantime:/var/www/html/public/userfiles/cloudigan-logo.png && docker exec -u root leantime chown -R www-data:www-data /var/www/html/app/Plugins/CloudiganBrand /var/www/html/public/userfiles/cloudigan-logo.png && docker exec -u root leantime php /var/www/html/app/Plugins/CloudiganBrand/enable.php && docker exec -u root leantime rm -f /var/www/html/app/Plugins/CloudiganBrand/enable.php /var/www/html/app/Plugins/CloudiganBrand/cloudigan-logo.png && rm -rf /tmp/CloudiganBrand /tmp/cloudigan-brand.tar' && rm -f /tmp/cloudigan-brand.tar"
+    scp -F {{ homelab_ssh_config }} {{ playbook_dir }}/../leantime-brand/install-on-ct.sh {{ leantime_node }}:/tmp/install-leantime-brand.sh
+    ssh -F {{ homelab_ssh_config }} {{ leantime_node }} "pct push {{ leantime_ctid }} /tmp/cloudigan-brand.tar /tmp/cloudigan-brand.tar && pct push {{ leantime_ctid }} /tmp/install-leantime-brand.sh /tmp/install-leantime-brand.sh && pct exec {{ leantime_ctid }} -- bash /tmp/install-leantime-brand.sh && rm -f /tmp/cloudigan-brand.tar /tmp/install-leantime-brand.sh"
+    rm -f /tmp/cloudigan-brand.tar
   args:
     executable: /bin/bash
   changed_when: true

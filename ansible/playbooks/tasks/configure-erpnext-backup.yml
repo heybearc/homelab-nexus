@@ -1,0 +1,75 @@
+---
+- name: List Proxmox backup jobs
+  ansible.builtin.shell: |
+    ssh -F {{ homelab_ssh_config }} prox "pvesh get /cluster/backup --output-format json" | python3 -c 'import sys; raw=sys.stdin.read(); print(raw[raw.find("["):])'
+  register: erpnext_backup_jobs
+  changed_when: false
+
+- name: Detect an existing PBS job for CT{{ erpnext_ctid }}
+  ansible.builtin.set_fact:
+    erpnext_backup_exists: >-
+      {{
+        (erpnext_backup_jobs.stdout | from_json)
+        | selectattr('vmid', 'defined')
+        | map(attribute='vmid')
+        | map('string')
+        | select('regex', '(^|,)' ~ (erpnext_ctid | string) ~ '(,|$)')
+        | list | length > 0
+      }}
+
+- name: Create the daily PBS job
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - prox
+      - pvesh
+      - create
+      - /cluster/backup
+      - --vmid
+      - "{{ erpnext_ctid }}"
+      - --storage
+      - "{{ erpnext_backup_storage }}"
+      - --schedule
+      - "{{ erpnext_backup_schedule }}"
+      - --mode
+      - snapshot
+      - --compress
+      - zstd
+      - --enabled
+      - "1"
+  when: not (erpnext_backup_exists | bool)
+
+- name: Install the MariaDB dump script on the Proxmox node
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} 'cat > /usr/local/bin/backup-erpnext-mariadb.sh && chmod 755 /usr/local/bin/backup-erpnext-mariadb.sh' <<'SCRIPT'
+    #!/bin/bash
+    # Daily logical dump of the ERPNext MariaDB database on CT{{ erpnext_ctid }}.
+    set -euo pipefail
+    DEST=/mnt/pve/truenas-backups/database
+    STAMP=$(date +%Y%m%d-%H%M%S)
+    OUT="$DEST/erpnext-$STAMP.sql.gz"
+    mkdir -p "$DEST"
+    pct exec {{ erpnext_ctid }} -- docker exec erpnext-db-1 \
+      sh -c 'exec mariadb-dump --single-transaction --routines --no-tablespaces -uroot -p"$MYSQL_ROOT_PASSWORD" --all-databases' \
+      | gzip > "$OUT"
+    find "$DEST" -name 'erpnext-*.sql.gz' -mtime +14 -delete
+    echo "$(date -Is) $OUT" >> /var/log/erpnext-backup.log
+    SCRIPT
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Schedule the ERPNext dump at 1:20 AM
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} 'cat > /etc/cron.d/erpnext-mariadb-backup' <<'CRON'
+    # Daily ERPNext MariaDB dump, after the Postgres and Leantime jobs.
+    20 1 * * * root /usr/local/bin/backup-erpnext-mariadb.sh
+    CRON
+    ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} 'chmod 644 /etc/cron.d/erpnext-mariadb-backup'
+  args:
+    executable: /bin/bash
+  changed_when: true

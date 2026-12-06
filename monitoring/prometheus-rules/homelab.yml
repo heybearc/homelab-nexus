@@ -2,14 +2,14 @@ groups:
   - name: container_health
     interval: 30s
     rules:
-      - alert: ContainerDown
-        expr: up{monitor="true"} == 0
+      - alert: HostMetricsDown
+        expr: up{monitor="true", job=~"node_.+"} == 0
         for: 2m
         labels:
-          severity: critical
+          severity: warning
         annotations:
-          summary: "Container {{ $labels.instance }} is DOWN"
-          description: "{{ $labels.instance }} ({{ $labels.container }}, app {{ $labels.app }}) unreachable for 2+ minutes."
+          summary: "Host metrics down on {{ $labels.instance }}"
+          description: "{{ $labels.instance }} ({{ $labels.container }}, app {{ $labels.app }}) is not answering node_exporter. The container is restarted only when Proxmox reports it stopped."
 
       - alert: HighCPU
         expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle",monitor="true"}[5m])) * 100) > 85

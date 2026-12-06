@@ -1,0 +1,136 @@
+---
+- name: Download the Ubuntu 26.04 template when it is missing
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -o
+      - ConnectTimeout=20
+      - "{{ erpnext_node }}"
+      - bash
+      - -c
+      - "test -f /var/lib/vz/template/cache/{{ erpnext_template_file }} || pveam download local {{ erpnext_template_file }}"
+  register: erpnext_template_download
+  changed_when: "'downloading' in (erpnext_template_download.stdout | lower) or '200 OK' in erpnext_template_download.stderr"
+
+- name: Check if the ERPNext CT already exists
+  ansible.builtin.command: >-
+    ssh -F {{ homelab_ssh_config }} -o ConnectTimeout=15 {{ erpnext_node }}
+    test -f /etc/pve/lxc/{{ erpnext_ctid }}.conf
+  register: erpnext_ct_exists
+  failed_when: false
+  changed_when: false
+
+- name: Create the ERPNext LXC
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -o
+      - ConnectTimeout=20
+      - "{{ erpnext_node }}"
+      - pct
+      - create
+      - "{{ erpnext_ctid }}"
+      - "{{ erpnext_template }}"
+      - --hostname
+      - "{{ erpnext_name }}"
+      - --memory
+      - "{{ erpnext_memory }}"
+      - --cores
+      - "{{ erpnext_cores }}"
+      - --net0
+      - "name=eth0,bridge={{ erpnext_bridge }},ip={{ erpnext_ip }}/{{ erpnext_cidr }},gw={{ erpnext_gateway }}"
+      - --nameserver
+      - "{{ erpnext_nameserver }}"
+      - --searchdomain
+      - "{{ erpnext_searchdomain }}"
+      - --storage
+      - "{{ erpnext_storage }}"
+      - --rootfs
+      - "{{ erpnext_storage }}:{{ erpnext_disk }}"
+      - --unprivileged
+      - "1"
+      - --features
+      - nesting=1
+      - --onboot
+      - "1"
+      - --start
+      - "1"
+  register: erpnext_pct_create
+  changed_when: erpnext_pct_create.rc == 0
+  when: erpnext_ct_exists.rc != 0
+
+- name: Wait until pct exec works
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ erpnext_node }}"
+      - pct
+      - exec
+      - "{{ erpnext_ctid }}"
+      - --
+      - hostname
+  register: erpnext_pct_exec_wait
+  until: erpnext_pct_exec_wait.rc == 0
+  retries: 36
+  delay: 5
+  changed_when: false
+
+- name: Install OpenSSH in the LXC
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ erpnext_node }}"
+      - pct
+      - exec
+      - "{{ erpnext_ctid }}"
+      - --
+      - bash
+      - -c
+      - export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq openssh-server; systemctl enable --now ssh
+  changed_when: true
+
+- name: Install the homelab_root authorized key
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} "pct exec {{ erpnext_ctid }} -- mkdir -p /root/.ssh && chmod 700 /root/.ssh"
+    scp -F {{ homelab_ssh_config }} {{ lookup('env', 'HOME') }}/.ssh/homelab_root.pub {{ erpnext_node }}:/tmp/erpnext-homelab_root.pub
+    ssh -F {{ homelab_ssh_config }} {{ erpnext_node }} "pct push {{ erpnext_ctid }} /tmp/erpnext-homelab_root.pub /root/.ssh/authorized_keys && pct exec {{ erpnext_ctid }} -- chmod 600 /root/.ssh/authorized_keys"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Drop a stale known_hosts entry for the ERPNext IP
+  ansible.builtin.command:
+    argv: ["ssh-keygen", "-R", "{{ erpnext_ip }}"]
+  changed_when: true
+  failed_when: false
+
+- name: Wait for SSH
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -i
+      - "{{ lookup('env', 'HOME') }}/.ssh/homelab_root"
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=5
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - "root@{{ erpnext_ip }}"
+      - hostname
+  register: erpnext_ssh_wait
+  until: erpnext_ssh_wait.rc == 0
+  retries: 24
+  delay: 5
+  changed_when: false

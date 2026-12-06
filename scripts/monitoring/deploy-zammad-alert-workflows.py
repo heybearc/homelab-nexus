@@ -10,7 +10,6 @@ import urllib.request
 API = os.environ.get("N8N_API_URL", "http://10.92.3.79:5678/api/v1").replace("https://n8n.cloudigan.net/api/v1", "http://10.92.3.79:5678/api/v1").rstrip("/")
 TOKEN = os.environ.get("N8N_API_TOKEN", "")
 ZAMMAD_CRED = "g9DGyY5zBJy8ruQn"
-VIKUNJA_CRED = "BRJWKbv7F1KUu5y3"
 
 PROM_WORKFLOW_ID = "7BSAqpNF5VCevaZ2"
 KUMA_WORKFLOW_ID = "hpcPBbttShe5Uc7j"
@@ -191,24 +190,6 @@ The condition cleared in Prometheus (auto-heal, watchdog restart, or manual fix)
         },
         {
             "parameters": {
-                "method": "PUT",
-                "url": "https://tasks.cloudigan.net/api/v1/projects/1/tasks",
-                "authentication": "genericCredentialType",
-                "genericAuthType": "httpHeaderAuth",
-                "sendBody": True,
-                "specifyBody": "json",
-                "jsonBody": '={\n  "title": "{{ $(\'Parse Alert\').item.json.title }}",\n  "description": "**Prometheus alert**\\n\\n{{ $(\'Parse Alert\').item.json.ann.summary }}\\n\\n{{ $(\'Parse Alert\').item.json.ann.description }}\\n\\n<!-- alert:{\\"alertname\\":\\"{{ $(\'Parse Alert\').item.json.labels.alertname }}\\",\\"instance\\":\\"{{ $(\'Parse Alert\').item.json.labels.instance }}\\",\\"fp\\":\\"{{ $(\'Parse Alert\').item.json.fp }}\\"} -->",\n  "priority": 3,\n  "project_id": 1\n}',
-                "options": {},
-            },
-            "id": "create-vikunja",
-            "name": "Create Vikunja Task",
-            "type": "n8n-nodes-base.httpRequest",
-            "typeVersion": 4.2,
-            "position": [1440, 360],
-            "credentials": {"httpHeaderAuth": {"id": VIKUNJA_CRED, "name": "Vikunja API Token"}},
-        },
-        {
-            "parameters": {
                 "method": "GET",
                 "url": "https://support.cloudigan.net/api/v1/tickets/search",
                 "authentication": "genericCredentialType",
@@ -343,13 +324,11 @@ The condition cleared in Prometheus (auto-heal, watchdog restart, or manual fix)
             "main": [
                 [
                     {"node": "Create Zammad Ticket", "type": "main", "index": 0},
-                    {"node": "Create Vikunja Task", "type": "main", "index": 0},
                 ],
                 [{"node": "Response - Already Open", "type": "main", "index": 0}],
             ]
         },
         "Create Zammad Ticket": {"main": [[{"node": "Response - Firing", "type": "main", "index": 0}]]},
-        "Create Vikunja Task": {"main": [[{"node": "Response - Firing", "type": "main", "index": 0}]]},
         "Search Ticket To Close": {"main": [[{"node": "Has Open Ticket?", "type": "main", "index": 0}]]},
         "Has Open Ticket?": {
             "main": [
@@ -361,7 +340,7 @@ The condition cleared in Prometheus (auto-heal, watchdog restart, or manual fix)
     }
 
     return {
-        "name": "Prometheus Alerts → Zammad + Vikunja",
+        "name": "Prometheus Alerts → Zammad",
         "nodes": nodes,
         "connections": connections,
         "settings": {"executionOrder": "v1"},

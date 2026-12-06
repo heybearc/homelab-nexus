@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy Ops Hub n8n workflows (Zammad↔Vikunja, Kimai timer, capture, morning briefing)."""
+"""Deploy Ops Hub n8n workflows (Zammad↔Leantime, Kimai timer, capture, morning briefing)."""
 from __future__ import annotations
 
 import json
@@ -17,8 +17,6 @@ API = os.environ.get("N8N_API_URL", "http://10.92.3.79:5678/api/v1").replace(
 ).rstrip("/")
 TOKEN = os.environ.get("N8N_API_TOKEN", "")
 
-ZAMMAD_CRED = "g9DGyY5zBJy8ruQn"
-VIKUNJA_CRED = "BRJWKbv7F1KUu5y3"
 ZAMMAD_CREATE_WF = "6mcHbtq1wHF8dzBe"
 
 NTFY_URL = os.environ.get("NTFY_URL", "https://push.cloudigan.net")
@@ -74,21 +72,18 @@ def upsert_workflow(key: str, builder, ids: dict) -> str:
     return wf_id
 
 
-def build_zammad_vikunja_create() -> dict:
-    """Update existing workflow — adds zammad metadata block for reverse sync."""
-    description_tpl = (
-        "**Zammad Ticket:** https://support.cloudigan.net/#ticket/zoom/{{ $json.body.ticket.id }}\\n\\n"
-        "**Customer:** {{ $json.body.ticket.customer }}\\n"
-        "**Priority:** {{ $json.body.ticket.priority }}\\n"
-        "**Group:** {{ $json.body.ticket.group }}\\n\\n"
-        "**Description:**\\n{{ $json.body.article.body }}\\n\\n"
-        "---\\n"
-        "*Auto-created from Zammad ticket #{{ $json.body.ticket.number }}*\\n"
-        "<!-- zammad:{\\\"ticket_id\\\":{{ $json.body.ticket.id }},"
-        "\\\"ticket_number\\\":\\\"{{ $json.body.ticket.number }}\\\"} -->"
+def build_zammad_leantime_create() -> dict:
+    """New Zammad ticket → Leantime task on the ops-sync default project (Cloudigan Internal)."""
+    json_body = (
+        "={{ JSON.stringify({ title: 'Ticket #' + $json.body.ticket.number + ': ' + ($json.body.ticket.title || ''), "
+        "description: '<p><a href=\"https://support.cloudigan.net/#ticket/zoom/' + $json.body.ticket.id + '\">Zammad ticket #' + $json.body.ticket.number + '</a></p>'"
+        "+ '<p>Customer: ' + ($json.body.ticket.customer || '') + '</p>'"
+        "+ '<p>' + ($json.body.article.body || '') + '</p>'"
+        "+ '<!-- zammad:{\"ticket_id\":' + $json.body.ticket.id + ',\"ticket_number\":\"' + $json.body.ticket.number + '\"} -->',"
+        " priority: 3 }) }}"
     )
     return {
-        "name": "Zammad → Vikunja Task Creation",
+        "name": "Zammad → Leantime Task Creation",
         "nodes": [
             {
                 "parameters": {
@@ -106,35 +101,25 @@ def build_zammad_vikunja_create() -> dict:
             },
             {
                 "parameters": {
-                    "method": "PUT",
-                    "url": "https://tasks.cloudigan.net/api/v1/projects/1/tasks",
-                    "authentication": "genericCredentialType",
-                    "genericAuthType": "httpHeaderAuth",
-                    "sendHeaders": True,
-                    "headerParameters": {"parameters": [{"name": "Content-Type", "value": "application/json"}]},
+                    "method": "POST",
+                    "url": f"{OPS_SYNC_INTERNAL}/tasks",
                     "sendBody": True,
                     "specifyBody": "json",
-                    "jsonBody": (
-                        '={\n  "title": "Ticket #{{ $json.body.ticket.number }}: '
-                        '{{ $json.body.ticket.title }}",\n  "description": "'
-                        + description_tpl
-                        + '",\n  "priority": 2,\n  "project_id": 1\n}'
-                    ),
-                    "options": {},
+                    "jsonBody": json_body,
+                    "options": {"timeout": 30000},
                 },
-                "id": "create-vikunja-task",
-                "name": "Create Vikunja Task",
+                "id": "create-leantime-task",
+                "name": "Create Leantime Task",
                 "type": "n8n-nodes-base.httpRequest",
                 "typeVersion": 4.2,
                 "position": [450, 300],
-                "credentials": {"httpHeaderAuth": {"id": VIKUNJA_CRED, "name": "Vikunja API Token"}},
             },
             {
                 "parameters": {
                     "respondWith": "json",
                     "responseBody": (
-                        '={ "success": true, "task_id": {{ $json.id }}, '
-                        '"message": "Vikunja task created successfully" }'
+                        '={ "success": true, "task_id": {{ $json.task.id }}, '
+                        '"message": "Leantime task created" }'
                     ),
                     "options": {},
                 },
@@ -146,168 +131,61 @@ def build_zammad_vikunja_create() -> dict:
             },
         ],
         "connections": {
-            "Webhook - Zammad Ticket": {"main": [[{"node": "Create Vikunja Task", "type": "main", "index": 0}]]},
-            "Create Vikunja Task": {"main": [[{"node": "Webhook Response", "type": "main", "index": 0}]]},
+            "Webhook - Zammad Ticket": {"main": [[{"node": "Create Leantime Task", "type": "main", "index": 0}]]},
+            "Create Leantime Task": {"main": [[{"node": "Webhook Response", "type": "main", "index": 0}]]},
         },
         "settings": {"executionOrder": "v1", "timezone": "America/New_York"},
     }
 
 
-def build_vikunja_zammad_close() -> dict:
-    parse_code = r"""
-const payload = $input.first().json.body || $input.first().json;
-const event = payload.event_name || '';
-const task = payload.data?.task || payload.task || {};
-const wasDone = Boolean(task.done);
-if (event !== 'task.updated' || !wasDone) {
-  return [{ json: { skip: true, reason: 'not a completion event' } }];
-}
-const desc = task.description || '';
-let ticketId = null;
-const meta = desc.match(/<!-- zammad:(\{.*?\}) -->/);
-if (meta) {
-  try { ticketId = JSON.parse(meta[1]).ticket_id; } catch (e) {}
-}
-if (!ticketId) {
-  const link = desc.match(/#ticket\/zoom\/(\d+)/);
-  if (link) ticketId = parseInt(link[1], 10);
-}
-if (!ticketId) {
-  return [{ json: { skip: true, reason: 'no zammad ticket link', task_id: task.id } }];
-}
-return [{
-  json: {
-    skip: false,
-    ticket_id: ticketId,
-    task_id: task.id,
-    task_title: task.title
-  }
-}];
-"""
-    close_body = (
-        "Ticket closed automatically — linked Vikunja task marked done.\n\n"
-        "Task: {{ $json.task_title }} (ID {{ $json.task_id }})\n\n"
-        "— Ops Hub (Vikunja → n8n → Zammad)"
-    )
+def build_leantime_zammad_close() -> dict:
+    """Every 10 min: done Leantime tasks that carry a Zammad marker close the ticket."""
     return {
-        "name": "Vikunja → Zammad Ticket Close",
+        "name": "Leantime → Zammad Ticket Close",
         "nodes": [
             {
-                "parameters": {"httpMethod": "POST", "path": "vikunja-task-updated", "options": {}},
-                "id": "webhook-vikunja",
-                "name": "Webhook - Vikunja Task Updated",
-                "type": "n8n-nodes-base.webhook",
-                "typeVersion": 2,
+                "parameters": {"rule": {"interval": [{"field": "minutes", "minutesInterval": 10}]}},
+                "id": "schedule-leantime-close",
+                "name": "Every 10 min",
+                "type": "n8n-nodes-base.scheduleTrigger",
+                "typeVersion": 1.2,
                 "position": [240, 300],
-                "webhookId": "vikunja-task-updated",
-            },
-            {
-                "parameters": {"jsCode": parse_code},
-                "id": "parse-vikunja",
-                "name": "Parse Vikunja Event",
-                "type": "n8n-nodes-base.code",
-                "typeVersion": 2,
-                "position": [480, 300],
             },
             {
                 "parameters": {
-                    "conditions": {
-                        "options": {"caseSensitive": True, "typeValidation": "strict"},
-                        "conditions": [
-                            {
-                                "id": "not-skip",
-                                "leftValue": "={{ $json.skip }}",
-                                "rightValue": False,
-                                "operator": {"type": "boolean", "operation": "equals"},
-                            }
-                        ],
-                        "combinator": "and",
-                    },
-                    "options": {},
-                },
-                "id": "if-zammad",
-                "name": "Linked Zammad Ticket?",
-                "type": "n8n-nodes-base.if",
-                "typeVersion": 2,
-                "position": [720, 300],
-            },
-            {
-                "parameters": {
-                    "method": "PUT",
-                    "url": "=https://support.cloudigan.net/api/v1/tickets/{{ $json.ticket_id }}",
-                    "authentication": "genericCredentialType",
-                    "genericAuthType": "httpHeaderAuth",
+                    "method": "POST",
+                    "url": f"{OPS_SYNC_INTERNAL}/tasks/sync-zammad",
                     "sendBody": True,
                     "specifyBody": "json",
-                    "jsonBody": (
-                        '={\n  "state_id": 4,\n  "article": {\n    "body": "'
-                        + close_body.replace('"', '\\"')
-                        + '",\n    "type": "note",\n    "internal": true\n  }\n}'
-                    ),
-                    "options": {},
+                    "jsonBody": "={{ JSON.stringify({}) }}",
+                    "options": {"timeout": 60000},
                 },
-                "id": "close-zammad",
-                "name": "Close Zammad Ticket",
+                "id": "sync-zammad",
+                "name": "Close Linked Zammad Tickets",
                 "type": "n8n-nodes-base.httpRequest",
                 "typeVersion": 4.2,
-                "position": [960, 220],
-                "credentials": {"httpHeaderAuth": {"id": ZAMMAD_CRED, "name": "Zammad API Token"}},
-            },
-            {
-                "parameters": {"options": {}},
-                "id": "noop-skip",
-                "name": "Skip (no Zammad link)",
-                "type": "n8n-nodes-base.noOp",
-                "typeVersion": 1,
-                "position": [960, 400],
+                "position": [480, 300],
             },
         ],
         "connections": {
-            "Webhook - Vikunja Task Updated": {"main": [[{"node": "Parse Vikunja Event", "type": "main", "index": 0}]]},
-            "Parse Vikunja Event": {"main": [[{"node": "Linked Zammad Ticket?", "type": "main", "index": 0}]]},
-            "Linked Zammad Ticket?": {
-                "main": [[{"node": "Close Zammad Ticket", "type": "main", "index": 0}], [{"node": "Skip (no Zammad link)", "type": "main", "index": 0}]]
-            },
+            "Every 10 min": {"main": [[{"node": "Close Linked Zammad Tickets", "type": "main", "index": 0}]]},
         },
         "settings": {"executionOrder": "v1", "timezone": "America/New_York"},
     }
 
 
-def build_zammad_vikunja_close() -> dict:
+def build_zammad_leantime_close() -> dict:
+    """Zammad ticket closed → mark the matching Cloudigan Internal task done."""
     parse_code = r"""
 const body = $input.first().json.body || $input.first().json;
 const ticket = body.ticket || {};
-const ticketId = ticket.id;
-const ticketNumber = ticket.number;
-if (!ticketId) {
+if (!ticket.id && !ticket.number) {
   return [{ json: { skip: true, reason: 'no ticket in payload' } }];
 }
-return [{
-  json: {
-    skip: false,
-    ticket_id: ticketId,
-    ticket_number: ticketNumber,
-    search: ticketNumber ? `Ticket #${ticketNumber}` : `#ticket/zoom/${ticketId}`
-  }
-}];
-"""
-    complete_code = r"""
-const tasks = $input.first().json;
-const list = Array.isArray(tasks) ? tasks : (tasks.tasks || []);
-const ctx = $('Parse Zammad Close').first().json;
-const needle = String(ctx.ticket_number || ctx.ticket_id);
-const match = list.find(t => {
-  const title = t.title || '';
-  const desc = t.description || '';
-  return title.includes(`Ticket #${needle}`) || desc.includes(`#ticket/zoom/${ctx.ticket_id}`);
-});
-if (!match) {
-  return [{ json: { skip: true, reason: 'no matching vikunja task', ticket_id: ctx.ticket_id } }];
-}
-return [{ json: { skip: false, task_id: match.id, task_title: match.title, ticket_id: ctx.ticket_id } }];
+return [{ json: { ticketId: ticket.id, ticketNumber: ticket.number } }];
 """
     return {
-        "name": "Zammad → Vikunja Task Complete",
+        "name": "Zammad → Leantime Task Complete",
         "nodes": [
             {
                 "parameters": {"httpMethod": "POST", "path": "zammad-ticket-closed", "options": {}},
@@ -328,84 +206,23 @@ return [{ json: { skip: false, task_id: match.id, task_title: match.title, ticke
             },
             {
                 "parameters": {
-                    "method": "GET",
-                    "url": "https://tasks.cloudigan.net/api/v1/projects/1/tasks",
-                    "authentication": "genericCredentialType",
-                    "genericAuthType": "httpHeaderAuth",
-                    "options": {},
+                    "method": "POST",
+                    "url": f"{OPS_SYNC_INTERNAL}/tasks/complete-linked",
+                    "sendBody": True,
+                    "specifyBody": "json",
+                    "jsonBody": "={{ JSON.stringify({ ticketId: $json.ticketId, ticketNumber: $json.ticketNumber }) }}",
+                    "options": {"timeout": 30000},
                 },
-                "id": "list-inbox-tasks",
-                "name": "List Inbox Tasks",
+                "id": "complete-leantime",
+                "name": "Complete Leantime Task",
                 "type": "n8n-nodes-base.httpRequest",
                 "typeVersion": 4.2,
                 "position": [720, 300],
-                "credentials": {"httpHeaderAuth": {"id": VIKUNJA_CRED, "name": "Vikunja API Token"}},
-            },
-            {
-                "parameters": {"jsCode": complete_code},
-                "id": "find-task",
-                "name": "Find Matching Task",
-                "type": "n8n-nodes-base.code",
-                "typeVersion": 2,
-                "position": [960, 300],
-            },
-            {
-                "parameters": {
-                    "conditions": {
-                        "options": {"caseSensitive": True, "typeValidation": "strict"},
-                        "conditions": [
-                            {
-                                "id": "found",
-                                "leftValue": "={{ $json.skip }}",
-                                "rightValue": False,
-                                "operator": {"type": "boolean", "operation": "equals"},
-                            }
-                        ],
-                        "combinator": "and",
-                    },
-                    "options": {},
-                },
-                "id": "if-found",
-                "name": "Task Found?",
-                "type": "n8n-nodes-base.if",
-                "typeVersion": 2,
-                "position": [1200, 300],
-            },
-            {
-                "parameters": {
-                    "method": "POST",
-                    "url": "=https://tasks.cloudigan.net/api/v1/tasks/{{ $json.task_id }}",
-                    "authentication": "genericCredentialType",
-                    "genericAuthType": "httpHeaderAuth",
-                    "sendBody": True,
-                    "specifyBody": "json",
-                    "jsonBody": '={ "done": true }',
-                    "options": {},
-                },
-                "id": "complete-vikunja",
-                "name": "Complete Vikunja Task",
-                "type": "n8n-nodes-base.httpRequest",
-                "typeVersion": 4.2,
-                "position": [1440, 220],
-                "credentials": {"httpHeaderAuth": {"id": VIKUNJA_CRED, "name": "Vikunja API Token"}},
-            },
-            {
-                "parameters": {"options": {}},
-                "id": "noop-not-found",
-                "name": "Skip (not found)",
-                "type": "n8n-nodes-base.noOp",
-                "typeVersion": 1,
-                "position": [1440, 400],
             },
         ],
         "connections": {
             "Webhook - Zammad Ticket Closed": {"main": [[{"node": "Parse Zammad Close", "type": "main", "index": 0}]]},
-            "Parse Zammad Close": {"main": [[{"node": "List Inbox Tasks", "type": "main", "index": 0}]]},
-            "List Inbox Tasks": {"main": [[{"node": "Find Matching Task", "type": "main", "index": 0}]]},
-            "Find Matching Task": {"main": [[{"node": "Task Found?", "type": "main", "index": 0}]]},
-            "Task Found?": {
-                "main": [[{"node": "Complete Vikunja Task", "type": "main", "index": 0}], [{"node": "Skip (not found)", "type": "main", "index": 0}]]
-            },
+            "Parse Zammad Close": {"main": [[{"node": "Complete Leantime Task", "type": "main", "index": 0}]]},
         },
         "settings": {"executionOrder": "v1", "timezone": "America/New_York"},
     }
@@ -545,14 +362,15 @@ try {{
 def build_ops_capture() -> dict:
     parse_code = r"""
 const body = $input.first().json.body || $input.first().json;
-const destinations = body.destinations || ['vikunja'];
+const destinations = body.destinations || ['leantime'];
+const createTask = destinations.includes('leantime') || destinations.includes('vikunja');
 return [{
   json: {
     title: body.title || 'Untitled',
     description: body.description || '',
     due: body.due || null,
-    destinations,
-    project_id: body.project_id || 1,
+    create_task: createTask,
+    project_id: body.project_id || null,
     kimai: body.kimai || {},
     calendar: body.calendar || 'google_personal',
     duration_minutes: body.duration_minutes || 60
@@ -585,10 +403,10 @@ return [{
                         "options": {"caseSensitive": True, "typeValidation": "loose"},
                         "conditions": [
                             {
-                                "id": "has-vikunja",
-                                "leftValue": "={{ $json.destinations }}",
-                                "rightValue": "vikunja",
-                                "operator": {"type": "array", "operation": "contains"},
+                                "id": "has-task",
+                                "leftValue": "={{ $json.create_task }}",
+                                "rightValue": True,
+                                "operator": {"type": "boolean", "operation": "equals"},
                             }
                         ],
                         "combinator": "and",
@@ -596,31 +414,25 @@ return [{
                     "options": {},
                 },
                 "id": "if-vikunja",
-                "name": "Create Vikunja Task?",
+                "name": "Create Leantime Task?",
                 "type": "n8n-nodes-base.if",
                 "typeVersion": 2,
                 "position": [720, 300],
             },
             {
                 "parameters": {
-                    "method": "PUT",
-                    "url": "=https://tasks.cloudigan.net/api/v1/projects/{{ $json.project_id }}/tasks",
-                    "authentication": "genericCredentialType",
-                    "genericAuthType": "httpHeaderAuth",
+                    "method": "POST",
+                    "url": f"{OPS_SYNC_INTERNAL}/tasks",
                     "sendBody": True,
                     "specifyBody": "json",
-                    "jsonBody": (
-                        '={\n  "title": "{{ $json.title }}",\n  "description": "{{ $json.description }}",\n'
-                        '  "due_date": {{ $json.due ? "\\"" + $json.due + "\\"" : "null" }}\n}'
-                    ),
-                    "options": {},
+                    "jsonBody": "={{ JSON.stringify({ title: $json.title, description: $json.description, due: $json.due, projectId: $json.project_id }) }}",
+                    "options": {"timeout": 30000},
                 },
                 "id": "create-task",
-                "name": "Create Vikunja Task",
+                "name": "Create Leantime Task",
                 "type": "n8n-nodes-base.httpRequest",
                 "typeVersion": 4.2,
                 "position": [960, 220],
-                "credentials": {"httpHeaderAuth": {"id": VIKUNJA_CRED, "name": "Vikunja API Token"}},
             },
             {
                 "parameters": {
@@ -637,7 +449,7 @@ return [{
             {
                 "parameters": {"options": {}},
                 "id": "capture-skip",
-                "name": "Skip Vikunja",
+                "name": "Skip Leantime",
                 "type": "n8n-nodes-base.noOp",
                 "typeVersion": 1,
                 "position": [960, 420],
@@ -645,12 +457,12 @@ return [{
         ],
         "connections": {
             "Webhook - Ops Capture": {"main": [[{"node": "Parse Capture", "type": "main", "index": 0}]]},
-            "Parse Capture": {"main": [[{"node": "Create Vikunja Task?", "type": "main", "index": 0}]]},
-            "Create Vikunja Task?": {
-                "main": [[{"node": "Create Vikunja Task", "type": "main", "index": 0}], [{"node": "Skip Vikunja", "type": "main", "index": 0}]]
+            "Parse Capture": {"main": [[{"node": "Create Leantime Task?", "type": "main", "index": 0}]]},
+            "Create Leantime Task?": {
+                "main": [[{"node": "Create Leantime Task", "type": "main", "index": 0}], [{"node": "Skip Leantime", "type": "main", "index": 0}]]
             },
-            "Create Vikunja Task": {"main": [[{"node": "Webhook Response", "type": "main", "index": 0}]]},
-            "Skip Vikunja": {"main": [[{"node": "Webhook Response", "type": "main", "index": 0}]]},
+            "Create Leantime Task": {"main": [[{"node": "Webhook Response", "type": "main", "index": 0}]]},
+            "Skip Leantime": {"main": [[{"node": "Webhook Response", "type": "main", "index": 0}]]},
         },
         "settings": {"executionOrder": "v1", "timezone": "America/New_York"},
     }
@@ -753,7 +565,7 @@ def build_morning_briefing() -> dict:
 
 
 def build_time_gaps() -> dict:
-    """17:30 (today) and 07:05 (yesterday's evening blocks): create Vikunja tasks for unlogged client time; nudge only when new tasks were created."""
+    """17:30 (today) and 07:05 (yesterday's evening blocks): create Leantime tasks for unlogged client time; nudge only when new tasks were created."""
     return {
         "name": "Ops Hub · Time Gaps",
         "nodes": [
@@ -800,7 +612,7 @@ def build_time_gaps() -> dict:
 
 
 def build_monthly_bills() -> dict:
-    """Daily 06:00: idempotently create Vikunja tasks for bills in ops-sync/bills.json (this month + next); notify only when new tasks were created."""
+    """Daily 06:00: idempotently create Leantime tasks for bills in ops-sync/bills.json (this month + next); notify only when new tasks were created."""
     return {
         "name": "Ops Hub · Bill Reminders",
         "nodes": [
@@ -840,7 +652,7 @@ def build_monthly_bills() -> dict:
 
 
 def build_new_client() -> dict:
-    """Webhook: create Kimai customer/project + Vikunja onboarding tasks via ops-sync."""
+    """Webhook: create a Leantime client, project, and onboarding tasks via ops-sync."""
     return {
         "name": "Ops Hub · New Client",
         "nodes": [
@@ -900,7 +712,7 @@ def build_new_client() -> dict:
 
 
 def build_alert_healer() -> dict:
-    """Every 10 min: close Vikunja + Zammad alert tickets whose Prometheus alert is no longer firing."""
+    """Every 10 min: close Leantime + Zammad alert tickets whose Prometheus alert is no longer firing."""
     return {
         "name": "Ops Hub · Alert Healer",
         "nodes": [
@@ -979,36 +791,6 @@ def build_quota_alerts() -> dict:
     }
 
 
-def configure_vikunja_webhook() -> None:
-    """Register Vikunja Inbox webhook → n8n (requires VIKUNJA_API_TOKEN)."""
-    token = os.environ.get("VIKUNJA_API_TOKEN", "")
-    if not token:
-        print("  ⚠ VIKUNJA_API_TOKEN not set — skip Vikunja webhook registration")
-        return
-    base = os.environ.get("VIKUNJA_API_URL", "https://tasks.cloudigan.net/api/v1").rstrip("/")
-    webhook_url = "https://flows.cloudigan.net/webhook/vikunja-task-updated"
-    payload = {
-        "target_url": webhook_url,
-        "events": ["task.updated"],
-    }
-    req = urllib.request.Request(
-        f"{base}/projects/1/webhooks",
-        data=json.dumps(payload).encode(),
-        method="PUT",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            result = json.loads(resp.read())
-            print(f"  ✓ Vikunja Inbox webhook → {webhook_url} (id={result.get('id')})")
-    except urllib.error.HTTPError as exc:
-        print(f"  ⚠ Vikunja webhook registration failed ({exc.code}): {exc.read().decode()[:200]}")
-
-
 def main() -> None:
     if not TOKEN:
         print("N8N_API_TOKEN required in environment", file=sys.stderr)
@@ -1017,13 +799,12 @@ def main() -> None:
     ids = load_ids()
     print("Deploying Ops Hub n8n workflows…")
 
-    # Update existing Zammad → Vikunja workflow
-    api("PUT", f"workflows/{ZAMMAD_CREATE_WF}", build_zammad_vikunja_create())
+    api("PUT", f"workflows/{ZAMMAD_CREATE_WF}", build_zammad_leantime_create())
     api("POST", f"workflows/{ZAMMAD_CREATE_WF}/activate", {})
-    print(f"  ✓ Zammad → Vikunja Task Creation ({ZAMMAD_CREATE_WF}) — updated with metadata")
+    print(f"  ✓ Zammad → Leantime Task Creation ({ZAMMAD_CREATE_WF})")
 
-    upsert_workflow("vikunja_zammad_close", build_vikunja_zammad_close, ids)
-    upsert_workflow("zammad_vikunja_close", build_zammad_vikunja_close, ids)
+    upsert_workflow("vikunja_zammad_close", build_leantime_zammad_close, ids)
+    upsert_workflow("zammad_vikunja_close", build_zammad_leantime_close, ids)
     upsert_workflow("ops_capture", build_ops_capture, ids)
     upsert_workflow("morning_briefing", build_morning_briefing, ids)
     upsert_workflow("time_gaps", build_time_gaps, ids)
@@ -1038,9 +819,8 @@ def main() -> None:
         print("  ⚠ KIMAI_API_TOKEN not set — skip Kimai timer workflow (add token then re-run)")
 
     save_ids(ids)
-    configure_vikunja_webhook()
     print("\nDone. Webhooks:")
-    print("  POST https://flows.cloudigan.net/webhook/vikunja-task-updated")
+    print("  POST https://flows.cloudigan.net/webhook/zammad-ticket")
     print("  POST https://flows.cloudigan.net/webhook/zammad-ticket-closed  (configure Zammad trigger)")
     print("  POST https://flows.cloudigan.net/webhook/ops-capture")
     print("  POST https://flows.cloudigan.net/webhook/ops-kimai-timer")

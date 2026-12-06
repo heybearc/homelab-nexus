@@ -1,0 +1,269 @@
+---
+# Cloudigan Lab Management enrollment. Does the production checklist.
+#
+#   cd ansible && ansible-playbook playbooks/enroll-production.yml \
+#     -e @group_vars/rlh_university_deploy.yml
+#
+# Check only:
+#   -e @group_vars/rlh_university_deploy.yml -e lab_check=true
+#
+# Does not switch live traffic.
+
+- name: Enroll an app on the production plan
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../group_vars/bluegreen_app_defaults.yml
+  vars:
+    lab_check: false
+    lab_backup_now: true
+    lab_move_off_nfs: true
+    lab_guests: "{{ [bg_blue.ctid, bg_green.ctid] }}"
+    npm_url: "{{ lookup('env', 'NPM_URL') | default('http://10.92.3.3:81', true) }}"
+    npm_email: "{{ lookup('env', 'NPM_EMAIL') | default('admin@cloudigan.net', true) }}"
+    npm_password: "{{ lookup('env', 'NPM_PASSWORD') | default('', true) }}"
+    enroll_guest: "{{ playbook_dir }}/../../scripts/ops/enroll-production-guest.py"
+    enroll_records: "{{ playbook_dir }}/../../scripts/ops/enroll-production-checklist.py"
+    enroll_secret: "{{ playbook_dir }}/../secrets/{{ bg_app_id }}-db-password"
+    enroll_db_user: "{{ bg_db_user | default(bg_db_name | default('')) }}"
+  tasks:
+    - name: Require the app record
+      ansible.builtin.assert:
+        that:
+          - bg_app_id is defined and bg_app_id | length > 0
+          - bg_app_name is defined
+          - bg_domain is defined
+          - bg_blue is defined
+          - bg_green is defined
+          - bg_repo is defined
+          - bg_path is defined
+          - bg_port is defined
+        fail_msg: "Pass -e @group_vars/<app>_deploy.yml"
+
+    - name: Derive enrollment names
+      ansible.builtin.set_fact:
+        bg_acl: "{{ bg_acl | default('is_' + (bg_app_id | replace('-', '_'))) }}"
+        bg_backend_prefix: "{{ bg_backend_prefix | default(bg_app_id) }}"
+        bg_state_file: "{{ bg_state_file | default(bg_app_id + '-deployment-state.json') }}"
+        bg_public_url: "{{ bg_public_url | default('https://' + bg_domain) }}"
+        bg_haproxy_write_state: false
+
+    - name: Write checklist records
+      ansible.builtin.command: >-
+        {{ enroll_records }} {{ '--check' if (lab_check | bool) else '' }}
+      environment:
+        LAB_ROOT: "{{ playbook_dir }}/../.."
+        LAB_APP_ID: "{{ bg_app_id }}"
+        LAB_APP_NAME: "{{ bg_app_name }}"
+        LAB_DOMAIN: "{{ bg_domain }}"
+        LAB_PUBLIC_URL: "{{ bg_public_url }}"
+        LAB_BLUE_CT: "{{ bg_blue.ctid }}"
+        LAB_BLUE_IP: "{{ bg_blue.ip }}"
+        LAB_GREEN_CT: "{{ bg_green.ctid }}"
+        LAB_GREEN_IP: "{{ bg_green.ip }}"
+        LAB_PORT: "{{ bg_port }}"
+        LAB_HEALTH: "{{ bg_health_path }}"
+        LAB_ACL: "{{ bg_acl }}"
+        LAB_REPO: "{{ bg_repo }}"
+        LAB_PATH: "{{ bg_path }}"
+        LAB_DB_NAME: "{{ bg_db_name | default('') }}"
+        LAB_PM_BLUE: "{{ bg_blue.pm2_name | default(bg_app_id + '-blue') }}"
+        LAB_PM_GREEN: "{{ bg_green.pm2_name | default(bg_app_id + '-green') }}"
+        LAB_STATE_FILE: "{{ bg_state_file }}"
+      register: enroll_records_result
+      changed_when: enroll_records_result.stdout is search('^CHANGED')
+
+    - name: Move disks and set onboot
+      ansible.builtin.command:
+        argv:
+          - "{{ enroll_guest }}"
+          - "{{ guest_id | string }}"
+      environment:
+        LAB_BACKUP_NOW: "0"
+        LAB_MOVE_DISK: "{{ '0' if (lab_check | bool) else ('1' if (lab_move_off_nfs | bool) else '0') }}"
+      loop: "{{ lab_guests }}"
+      loop_control:
+        loop_var: guest_id
+        label: "{{ guest_id }}"
+      register: enroll_disks
+      changed_when: enroll_disks.stdout is search('^CHANGED')
+      when: not (lab_check | bool)
+
+    - name: Check guest disks
+      ansible.builtin.command:
+        argv:
+          - "{{ enroll_guest }}"
+          - "{{ guest_id | string }}"
+          - --check
+      loop: "{{ lab_guests }}"
+      loop_control:
+        loop_var: guest_id
+        label: "{{ guest_id }}"
+      changed_when: false
+      when: lab_check | bool
+
+    - name: Technitium names
+      when:
+        - not (lab_check | bool)
+        - bg_configure_dns | bool
+      ansible.builtin.include_tasks: tasks/configure-bluegreen-dns.yml
+
+    - name: NPM proxy hosts
+      when:
+        - not (lab_check | bool)
+        - not (bg_skip_npm | bool)
+        - npm_password | length > 0
+      ansible.builtin.include_tasks: tasks/configure-bluegreen-npm.yml
+
+    - name: Let's Encrypt certificate
+      when:
+        - not (lab_check | bool)
+        - not (bg_skip_npm | bool)
+        - npm_password | length > 0
+      ansible.builtin.include_tasks: tasks/enroll-npm-cert.yml
+
+    - name: HAProxy on the live proxy
+      when: not (lab_check | bool)
+      ansible.builtin.include_tasks: tasks/configure-bluegreen-haproxy.yml
+
+    - name: Deployment state file when missing
+      when: not (lab_check | bool)
+      ansible.builtin.shell: |
+        ssh -F {{ homelab_ssh_config }} {{ bg_haproxy_node }} "pct exec {{ bg_haproxy_ctid }} -- bash -c 'test -s /var/lib/haproxy/{{ bg_state_file }} || echo \"{\\\"prod\\\":\\\"blue\\\",\\\"live\\\":\\\"blue\\\",\\\"standby\\\":\\\"green\\\",\\\"switchCount\\\":0}\" > /var/lib/haproxy/{{ bg_state_file }}'"
+      args:
+        executable: /bin/bash
+      register: enroll_state
+      changed_when: "'live' in enroll_state.stdout"
+
+    - name: HAProxy on the standby proxy
+      when: not (lab_check | bool)
+      ansible.builtin.include_tasks: tasks/configure-bluegreen-haproxy.yml
+      vars:
+        bg_haproxy_ctid: 139
+
+    - name: Require a database password outside git
+      when:
+        - not (lab_check | bool)
+        - bg_db_name | default('') | length > 0
+      ansible.builtin.stat:
+        path: "{{ enroll_secret }}"
+      register: enroll_secret_stat
+      failed_when: not enroll_secret_stat.stat.exists
+
+    - name: Create the database role if needed
+      when:
+        - not (lab_check | bool)
+        - bg_db_name | default('') | length > 0
+      ansible.builtin.command: "{{ playbook_dir }}/../../scripts/ops/enroll-production-database.py"
+      environment:
+        LAB_DB_NAME: "{{ bg_db_name }}"
+        LAB_DB_USER: "{{ enroll_db_user }}"
+        LAB_DB_PASSWORD_FILE: "{{ enroll_secret }}"
+        LAB_SSH_CONFIG: "{{ homelab_ssh_config }}"
+      no_log: true
+      register: enroll_db
+      changed_when: "'CHANGED' in enroll_db.stdout"
+
+    - name: Install node_exporter and promtail
+      when: not (lab_check | bool)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        node=$(ssh -o BatchMode=yes prox "python3 -c \"import glob; print(glob.glob('/etc/pve/nodes/*/lxc/{{ node.ctid }}.conf')[0].split('/')[4])\"")
+        if ssh -o BatchMode=yes prox "ssh -o BatchMode=yes $node pct exec {{ node.ctid }} -- curl -sf -o /dev/null http://127.0.0.1:9100/metrics"; then
+          echo UNCHANGED
+          exit 0
+        fi
+        ssh -o BatchMode=yes prox "PROXMOX_HOST=$node LOKI_URL={{ bg_loki_url }} bash -s {{ node.ctid }} {{ node.name }}" \
+          < "{{ provisioning_scripts }}/install-monitoring.sh"
+        echo CHANGED
+      args:
+        executable: /bin/bash
+      loop:
+        - "{{ bg_blue }}"
+        - "{{ bg_green }}"
+      loop_control:
+        loop_var: node
+        label: "{{ node.name }}"
+      register: enroll_agents
+      changed_when: enroll_agents.stdout is search('^CHANGED')
+
+    - name: Sync Prometheus and Alertmanager
+      when: not (lab_check | bool)
+      ansible.builtin.command: bash scripts/monitoring/sync-monitoring-stack.sh
+      args:
+        chdir: "{{ playbook_dir }}/../.."
+      changed_when: true
+
+    - name: Add the Uptime Kuma monitor
+      when: not (lab_check | bool)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        node=$(ssh -o BatchMode=yes prox "python3 -c \"import glob; print(glob.glob('/etc/pve/nodes/*/lxc/153.conf')[0].split('/')[4])\"")
+        name_b64=$(printf '%s' "$KUMA_NAME" | base64 | tr -d '\n')
+        url_b64=$(printf '%s' "$KUMA_URL" | base64 | tr -d '\n')
+        ssh -o BatchMode=yes prox "ssh -o BatchMode=yes $node pct exec 153 -- env KUMA_NAME_B64=$name_b64 KUMA_URL_B64=$url_b64 python3 -" <<'PY'
+        import base64, os, sqlite3
+        name = base64.b64decode(os.environ["KUMA_NAME_B64"]).decode()
+        url = base64.b64decode(os.environ["KUMA_URL_B64"]).decode()
+        db = sqlite3.connect("/opt/uptime-kuma-data/kuma.db")
+        cur = db.cursor()
+        cur.execute("SELECT COUNT(*) FROM monitor WHERE name = ? OR url = ?", (name, url))
+        if cur.fetchone()[0]:
+            print("UNCHANGED")
+            raise SystemExit
+        cur.execute(
+            "INSERT INTO monitor (name, active, user_id, interval, url, type, weight, accepted_statuscodes_json, method) VALUES (?, 1, 1, 60, ?, 'http', 2000, '[\"200-299\"]', 'GET')",
+            (name, url),
+        )
+        db.commit()
+        print("CHANGED")
+        PY
+      args:
+        executable: /bin/bash
+      environment:
+        KUMA_NAME: "{{ bg_app_name }} (Public)"
+        KUMA_URL: "{{ bg_public_url }}"
+      register: enroll_kuma
+      changed_when: enroll_kuma.stdout is search('^CHANGED')
+
+    - name: Restart Uptime Kuma after a new monitor
+      when:
+        - not (lab_check | bool)
+        - enroll_kuma.stdout is search('^CHANGED')
+      ansible.builtin.shell: |
+        node=$(ssh -o BatchMode=yes prox "python3 -c \"import glob; print(glob.glob('/etc/pve/nodes/*/lxc/153.conf')[0].split('/')[4])\"")
+        ssh -o BatchMode=yes prox "ssh -o BatchMode=yes $node pct exec 153 -- systemctl restart uptime-kuma"
+      changed_when: true
+
+    - name: Install the patch ring on prox1
+      when: not (lab_check | bool)
+      ansible.builtin.shell: |
+        scp -o BatchMode=yes "{{ playbook_dir }}/../../scripts/ops/patch-cadence.sh" prox:/usr/local/sbin/patch-cadence.sh
+        ssh -o BatchMode=yes prox "chmod 755 /usr/local/sbin/patch-cadence.sh"
+      changed_when: true
+
+    - name: Run the first PBS backup
+      when:
+        - not (lab_check | bool)
+        - lab_backup_now | bool
+      ansible.builtin.command:
+        argv:
+          - "{{ enroll_guest }}"
+          - "{{ guest_id | string }}"
+      environment:
+        LAB_BACKUP_NOW: "1"
+        LAB_MOVE_DISK: "0"
+      loop: "{{ lab_guests }}"
+      loop_control:
+        loop_var: guest_id
+        label: "{{ guest_id }}"
+      register: enroll_backup
+      changed_when: enroll_backup.stdout is search('^CHANGED')
+
+    - name: Enrollment summary
+      ansible.builtin.debug:
+        msg:
+          - "{{ bg_app_id }} checklist records: {{ enroll_records_result.stdout_lines[-1] }}"
+          - "PBS backups run for {{ lab_guests | join(', ') }} when no snapshot exists"
+          - "Traffic was not switched"

@@ -1,0 +1,79 @@
+---
+- name: Log in to NPM for the certificate
+  ansible.builtin.uri:
+    url: "{{ npm_url }}/api/tokens"
+    method: POST
+    body_format: json
+    body:
+      identity: "{{ npm_email }}"
+      secret: "{{ npm_password }}"
+    status_code: 200
+    validate_certs: false
+  register: npm_login
+  no_log: true
+
+- name: Find the public proxy host
+  ansible.builtin.uri:
+    url: "{{ npm_url }}/api/nginx/proxy-hosts"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ npm_login.json.token }}"
+    validate_certs: false
+  register: npm_hosts
+  no_log: true
+
+- name: Record the public proxy
+  ansible.builtin.set_fact:
+    enroll_npm_host: >-
+      {{
+        npm_hosts.json
+        | selectattr('domain_names', 'defined')
+        | selectattr('domain_names', 'contains', bg_domain)
+        | list
+        | first
+      }}
+
+- name: Request a Let's Encrypt certificate
+  when: (enroll_npm_host.certificate_id | default(0) | int) == 0
+  ansible.builtin.uri:
+    url: "{{ npm_url }}/api/nginx/certificates"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ npm_login.json.token }}"
+    body_format: json
+    body:
+      provider: letsencrypt
+      domain_names: ["{{ bg_domain }}"]
+      meta:
+        letsencrypt_email: "{{ npm_email }}"
+        letsencrypt_agree: true
+        dns_challenge: false
+    status_code: [200, 201]
+    validate_certs: false
+  register: enroll_npm_cert
+
+- name: Attach the certificate and force HTTPS
+  when: (enroll_npm_host.certificate_id | default(0) | int) == 0
+  ansible.builtin.uri:
+    url: "{{ npm_url }}/api/nginx/proxy-hosts/{{ enroll_npm_host.id }}"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ npm_login.json.token }}"
+    body_format: json
+    body:
+      domain_names: "{{ enroll_npm_host.domain_names }}"
+      forward_scheme: http
+      forward_host: "{{ bg_haproxy_vip }}"
+      forward_port: 80
+      access_list_id: 0
+      certificate_id: "{{ enroll_npm_cert.json.id }}"
+      ssl_forced: true
+      block_exploits: true
+      allow_websocket_upgrade: true
+      http2_support: true
+      meta:
+        letsencrypt_agree: true
+        dns_challenge: false
+    status_code: [200]
+    validate_certs: false
+  no_log: true

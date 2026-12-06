@@ -1,0 +1,50 @@
+---
+# FactorPoint — already deployed. Enrollment uses enroll-production.yml.
+# Public name factorpoint.io is external DNS. HAProxy backends are
+# factorpoint_blue and factorpoint_green. Do not create Technitium names.
+#
+#   cd ansible && ansible-playbook playbooks/enroll-production.yml \
+#     -e @group_vars/factorpoint_deploy.yml
+
+bg_app_id: factorpoint
+bg_app_name: FactorPoint
+bg_app_short: factorpoint
+bg_domain: factorpoint.io
+bg_public_url: "https://factorpoint.io"
+bg_blue_host: blue.factorpoint.io
+bg_green_host: green.factorpoint.io
+bg_acl: is_factorpoint
+bg_backend_prefix: factorpoint
+bg_state_file: factorpoint-deployment-state.json
+
+bg_path: /opt/factorpoint
+bg_repo: https://github.com/heybearc/factorpoint-app.git
+bg_branch: main
+bg_src_local: "{{ lookup('env', 'HOME') }}/Projects/factorpoint-app"
+bg_deploy_type: nextjs
+bg_port: 3001
+bg_health_path: /api/environment
+bg_function: utility
+bg_memory: 2048
+bg_cores: 2
+bg_disk: 32
+
+bg_blue:
+  name: factorpoint-blue
+  ctid: 185
+  ip: 10.92.3.183
+  pm2_name: factorpoint
+
+bg_green:
+  name: factorpoint-green
+  ctid: 187
+  ip: 10.92.3.187
+  pm2_name: factorpoint
+
+bg_configure_dns: false
+bg_publish_public_dns: false
+skip_dns: true
+bg_configure_monitoring: true
+bg_skip_netbox: true
+bg_skip_npm: true
+bg_skip_wix_dns: true

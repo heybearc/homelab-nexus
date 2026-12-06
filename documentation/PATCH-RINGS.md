@@ -1,6 +1,6 @@
 # Patch rings
 
-**Updated:** 2026-11-10 (TIP Generator removed; missed containers added; host migrate no longer aborts the node)  
+**Updated:** 2026-11-20 (Monday check lists OS releases and application packages it will not install)  
 **Executor:** `scripts/ops/patch-cadence.sh` on prox1 (`/usr/local/sbin/patch-cadence.sh`)  
 **Scheduler:** n8n on CT188, thin workflow only. n8n does not run apt itself.
 
@@ -14,13 +14,22 @@ Blue-green app containers were patched on both sides on 2026-10-05 and traffic i
 4. Apply mode refuses to run when `/etc/patch-cadence/HOLD` exists on prox1.
 5. n8n may start a ring only after an approval step. Inventory (ring 0) and standby patch (ring 1 apply, no traffic switch) are the only unattended jobs.
 6. Package updates use `apt-get upgrade` with existing conffiles kept. Not `dist-upgrade`, and not `@latest`.
-7. Major app upgrades (Jellyfin 10.11.11 → 12.1 and anything that changes the app's major version) wait for an approval. When approved, they use a Saturday 02:00 window. They are not part of the OS cron.
+7. Major app upgrades (Jellyfin 10.11.11 → 12.1 and anything that changes the app's major version) wait for an approval. When approved, they use a Saturday 02:00 window. They are not part of the OS cron. Monday `check` names them. It does not install them.
+8. A release change and a Node major change are the same kind of work. Monday `check` lists Debian that is not `trixie`, Ubuntu that is not 26.04, a Proxmox node whose major is not 9, and Node whose major is not 20. Nothing in the cron changes those versions.
 
 ## Ring 0 — Inventory
 
 **Window:** Monday 07:10, already cronned. No changes.  
 **Action:** `patch-cadence.sh check`. Summary to ntfy topic `homelab-patches`.  
 Host pending counts and TrueNAS `update.check_available` are part of this report.
+
+The ntfy body is the `WEEKLY` section:
+
+- `OS-UPGRADE` — Debian that is not `trixie`, Ubuntu that is not 26.04 `resolute`, a Proxmox node whose major is not 9, and a TrueNAS update. Grouped by the release they are on. Not applied.
+- `APP-NOT-APPLIED` — packages `apt-get dist-upgrade` would install and `apt-get upgrade` will not, other than kernel and firmware. The rings do not install these. Kernel and firmware packages in that set are logged as `HELD`.
+- `NODE-DRIFT` — a container whose `node -v` major is not 20. The rings do not change it.
+
+An empty section says `none`. The full lines are also in `/var/log/patch-cadence/` on prox1.
 
 ## Ring 1 — Blue-green apps
 
@@ -77,7 +86,7 @@ Each group is one evening. Reboot that container after apt. Confirm the service 
 | Data and lab | Redis 192, qa-01 115, Ansible 183, chapter-hub-dev 119, monitoring 150 | Redis is shared. Monitoring 150 is the Postgres watchdog host. |
 | Cameras | Scrypted 180 alone | Reboot drops camera streams. |
 | GPU guests | Jellyfin 122 OS packages only. Plex 128. | Stop transcodes first. Do not install Jellyfin 12.1 here. |
-| Retired, still running | LDC Tools 133 and 135, QuantShift 137 and 138, QuantShift bots 100 and 101 | Not in the blue-green Sunday rotation. Apt both containers in place. Destroy is a separate approval. |
+| Apps | LDC Tools 133 and 135, QuantShift 137 and 138, QuantShift bots 100 and 101 | Production. Not in the blue-green Sunday rotation. Apt the containers in place. |
 
 ## Ring 4 — Proxmox hosts
 
@@ -107,7 +116,7 @@ Not part of the weekly job.
 
 | Hardware | Policy |
 |---|---|
-| NVIDIA RTX 2080 SUPER on prox1 | Debian DKMS `nvidia-driver` **550.163.01-2**, passed into Jellyfin CT122 and Plex CT128. CT100 and CT101 are running and get OS packages in the retired group. Hold `nvidia-*` so a host apt run cannot bump the driver. A driver update is its own window: stop Jellyfin and Plex, install the pinned 550 update if one exists, reboot prox1, confirm `/dev/nvidia0` inside CT122. Do not jump to a new major branch for its own sake. |
+| NVIDIA RTX 2080 SUPER on prox1 | Debian DKMS `nvidia-driver` **550.163.01-2**, passed into Jellyfin CT122 and Plex CT128. CT100 and CT101 are running and get OS packages in the apps group. Hold `nvidia-*` so a host apt run cannot bump the driver. A driver update is its own window: stop Jellyfin and Plex, install the pinned 550 update if one exists, reboot prox1, confirm `/dev/nvidia0` inside CT122. Do not jump to a new major branch for its own sake. |
 | Dell iDRAC prox2 `10.92.0.16`, prox3 `10.92.0.17` | BIOS, iDRAC, and NIC firmware from Dell while the node is empty. |
 | prox1 | No BMC. Lenovo BIOS only when a specific fix is required. |
 | SX3016F, SG3428XMP, ER7206 | Omada or vendor firmware. The ER7206 is still standalone. Not this apt plan. |
@@ -119,12 +128,15 @@ Not part of the weekly job.
 | When | Command | Acts only when |
 |---|---|---|
 | Monday 07:10 | `check` | Always. Inventory only. |
-| Tuesday 21:00 | `ring3` | That group's containers have packages. Empty group logs `no patches available` and the rotation still advances. |
-| Wednesday 21:00 | `host prox2` | prox2 has packages. Otherwise no drain and no reboot. |
-| Thursday 21:00 | `host prox3` | prox3 has packages. VIP moves to CT139 first and comes back to CT136 after the node returns. |
+| Monday 07:30 | `promote-pending` | A Sunday pair whose standby health check failed. Traffic stays if health still fails. |
+| Monday 21:00 | `postgres-primary` | The current primary has packages and the replica is caught up. The script finds the node. It does not assume prox1. |
+| Tuesday 21:00 | `ring3` | That group's containers have packages. Documenso CT205 and Leantime CT206 are in the business group. PBS VM110 is not. |
+| Wednesday 21:00 | `host prox2` | prox2 has packages and does not hold the Postgres primary. Otherwise no drain and no reboot. |
+| Thursday 21:00 | `host prox3` | prox3 has packages and does not hold the Postgres primary. VIP moves to CT139 first and comes back to CT136 after the node returns. |
+| Friday 19:30 | `qemu` | Guest agent answers on VM105, VM106, VM107, VM108, and VM110. VM110 apt runs when packages are pending. Windows updates stay on the guest. |
 | Friday 21:00 | `ring2` | HAProxy, the Postgres replica, Vaultwarden backup CT172, then Vaultwarden primary CT171. |
-| Saturday 02:00 | `saturday` | If the current primary has packages, promote the replica so VIP `10.92.3.23` moves, then rebuild the old primary as the replica and patch that container. If the replica is not streaming, rebuild it from the primary and do not promote in that same broken state. If Postgres needs nothing, prox1 is next. If prox1 is clean, TrueNAS is checked and not rebooted. |
-| Sunday 02:10 | `patch-standby` | The HAProxy standby for an app has packages. Traffic is not switched. TIP Generator is not in this list. CT190 and CT191 stay stopped. |
+| Saturday 02:00 | `saturday` | prox1, when it has packages and does not hold the Postgres primary. Then a TrueNAS check. Postgres is not this window. |
+| Sunday 02:10 | `patch-standby` | Patch the HAProxy standby. If its health check passes, promote that pair the same run. TIP Generator is not in this list. |
 
 `promote <app>` and `truenas-apply` are on the script and on the n8n SSH allow-list. They are not on the cron. `truenas-apply` does not reboot TrueNAS. Vaultwarden primary is on Friday's `ring2`. TIP Generator has no promote command.
 
