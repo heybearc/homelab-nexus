@@ -1,25 +1,27 @@
 ---
-date: 2026-12-06
+date: 2026-12-08
 purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today
 
 ### Focus
-- Keep Jellyfin from staying down after a prox1 reboot.
+- RLH University is off the homelab. Public DNS is the remaining step.
 
 ### Discoveries / Notes
-- CT122 was stopped. HA start failed because `/dev/nvidia-uvm` and `/dev/nvidia-uvm-tools` were missing. `nvidia-modprobe -u` created them.
-- `nvidia-uvm-nodes.service` is enabled on prox1. `pve-ha-lrm` and `pve-guests` wait for it. CT122 is running and the public site returned 200.
-- Leantime CT206 login brand was reinstalled. The logo fills the blue panel and is centered on the form. The favicon is the Cloudigan gear.
-- Cursor's PHP notice is local. This Mac has no `php` binary. The brand PHP runs in the container.
+- CT203 was on prox3 and CT204 was on prox1. The offboard script destroyed only CT203, then failed the database drop on CT131's local socket.
+- `rlh_university` and its role were dropped on the VIP `10.92.3.23`.
+- HAProxy on CT136 and CT139, NPM, Technitium, NetBox, Kuma, and the NFS file copies are gone.
+- A scan of `/etc` on the other running guests found no remaining RLH config.
 
 ### Decisions to Promote
-- D-HOMELAB-030. Recorded.
+- None. This was an offboard, not a new policy.
 
 ### Blockers / Risks
-- The NVIDIA unit and the Leantime brand files are local and not committed. The unit is already installed on prox1.
+- `university.cloudigan.net` is still a public CNAME to `cloudigan.net`. Wait for yes before deleting it. Do not change the apex or `www`.
+- The Wix API key cannot read the zone (`DOMAINS.READ_DNS_ZONES` denied). The record was read with public DNS.
+- The blue-green MCP process still has `rlh-university` until Cloudy-Work `server.js` is committed and the process restarts.
 
 ### Links / Commands
-- `ansible/playbooks/configure-prox1-nvidia-uvm.yml`
-- `ansible/playbooks/tasks/configure-leantime-brand.yml` 
+- `scripts/ops/offboard-app.sh`
+- `documentation/CLOUDIGAN-LAB-MANAGEMENT.md`

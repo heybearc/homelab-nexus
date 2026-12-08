@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-08
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -36,7 +36,7 @@
 - [ ] **SG3428XMP discovery** — hardware 3.20, firmware 3.20.28 Build 20260509 (2026-11-26). `V3.36` `3.30.7` does not apply. Inform URL is CT142. `controller discover` sends no UDP. Serial `2247460000486` is in software; the device key is only on the sticker and does not make it announce. Adopt only after it transmits and port/VLAN profiles exist.
 - [ ] **ER7206 capture and adopt** — last. Pre-build WAN, VLAN, DHCP, and firewall on the controller first.
 - [ ] **Rotate the ER7206 password** stored in `documentation/SWITCH-SSH-KEY-SETUP.md` and remove it from git.
-- [ ] **PBS and snapshot-capable container disks** — VM105–108, CT151, CT203, and CT204 are on `truenas-zvol` (2026-11-27). NFS `truenas-proxmox` still has the PBS cloud-init image and unused `151-pre-debian12`. Backup jobs target PBS. Snapshots are not in the datastore yet. NFS `truenas-backups` still holds the old archives. Do not remove either export yet. D-HOMELAB-027.
+- [ ] **PBS and snapshot-capable container disks** — VM105–108 and CT151 are on `truenas-zvol`. CT203 and CT204 were destroyed with RLH University on 2026-12-08. NFS `truenas-proxmox` still has the PBS cloud-init image and unused `151-pre-debian12`. Backup jobs target PBS. Do not remove either export yet. D-HOMELAB-027.
 - [x] **Documenso** — CT205 https://sign.cloudigan.net (2026-11-18). Confirmation mail is accepted by Graph and not yet seen in the mailbox.
 
 ### Medium Priority
@@ -45,6 +45,7 @@
 
 ### Low Priority
 - [x] **HHV** — offboarded 2026-11-30. CT198 and CT199 destroyed. Public DNS left on Cloudflare.
+- [x] **RLH University** — offboarded 2026-12-08. CT203 and CT204 destroyed. Public CNAME `university.cloudigan.net` is still on Wix.
 - [ ] **Cloudigan Mail Gateway** — NPM + GitHub push
 - [ ] **Cloudigan Vault MSP**
 - [x] **TIP Generator** — archived. CT190 and CT191 are stopped and removed from the patch rotation (2026-11-10).

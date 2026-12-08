@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-08
 
 ---
 
@@ -8,9 +8,10 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Jellyfin CT122 is running. prox1 now creates the NVIDIA UVM device nodes before HA and onboot guests (D-HOMELAB-030). The Leantime login brand is installed on CT206.
+RLH University is off the homelab. Public DNS still has `university.cloudigan.net` as a CNAME to `cloudigan.net`. Do not delete it until the user says yes.
 
 ### Recent completions
+- ✅ **RLH University offboard** — 2026-12-08. CT203 and CT204 destroyed. Database and role `rlh_university` dropped on `10.92.3.23`. Technitium, NPM, NetBox, Kuma, HAProxy, backup jobs, and the NFS file copies are gone. Handoff is done. Public CNAME is still on Wix.
 - ✅ **prox1 NVIDIA UVM boot** — 2026-12-06. `nvidia-uvm-nodes.service` is enabled. `pve-ha-lrm` and `pve-guests` wait for it. CT122 is running. `https://jellyfin.cloudigan.net` returned 200.
 - ✅ **Leantime login brand** — 2026-12-04. Reinstalled on CT206 from `ansible/leantime-brand/CloudiganBrand/`. Logo fills the blue panel and sits on the form column. Favicon is the Cloudigan gear.
 - ✅ **ERPNext** — 2026-12-02. CT207 `10.92.3.86` prox2. `frappe/erpnext:v15.127.0` plus MariaDB 11.8 and Redis. Public `https://erp.cloudigan.net/login` returned 200. Admin password is in `ansible/secrets/erpnext.env`. Tuesday business ring.
@@ -35,16 +36,17 @@ Jellyfin CT122 is running. prox1 now creates the NVIDIA UVM device nodes before 
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. Leave Quote Builder CT200/CT201 alone.
-2. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
-3. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
-4. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
-5. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
-6. Postgres stays 17.12 (D-HOMELAB-024). Primary is CT131. Replica CT151 is streaming and its root disk is still NFS. RLH blue CT203 is up and `:3001` returns 200. Read the live color from HAProxy at check time.
-7. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
+1. After yes, delete only the Wix CNAME `university.cloudigan.net` → `cloudigan.net`. Leave the apex and `www`.
+2. Leave Quote Builder CT200/CT201 alone.
+3. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
+4. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
+5. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
+6. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
+7. Postgres stays 17.12 (D-HOMELAB-024). Primary is CT131. Replica CT151 is streaming and its root disk is still NFS.
+8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
-- None. RLH University is in `.cloudy-work/_cloudy-ops/handoffs/rlh-university.md`.
+- None.
 
 ### Paused (unchanged)
 - **Cloudigan Mail Gateway** — NPM + GitHub push
@@ -56,6 +58,7 @@ Jellyfin CT122 is running. prox1 now creates the NVIDIA UVM device nodes before 
 
 ## Known Issues
 
+- **offboard-app.sh handles one container** — 2026-12-08. It takes the first registry instance. A blue-green pair needs the second color removed by hand. The database drop uses CT131's local socket and failed; `rlh_university` was dropped on the VIP `10.92.3.23`.
 - **vzdump can freeze a live LXC** — 2026-10-30 job `c9d7131d` suspended CT132 (theoshift-green) after a day-long rsync. Live was switched to blue CT134. The final rsync was still stuck when checked. Confirm the cgroup is thawed before treating green as standby.
 - **Postgres primary is CT131** — rebuilt 2026-11-26. CT151 is the streaming replica (`pg_is_in_recovery=t`, slot `replica_151`, no VIP). Cluster is 17.12. Do not upgrade to 19. Replicator lines in `pg_hba.conf` are `scram-sha-256`. App logins are still `md5`. CT151 root disk is still NFS. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed. Ops Hub still has a Kimai timer button.
 - **No LXC live migration** — `pct migrate --online` still dies on pve-container 6.1.14 and 6.1.18 ("lxc live migration is currently not implemented"). Host patching uses `--restart` for containers and `qm migrate --online` for VMs. Guests without `onboot=1` stay stopped after the host `startall`.
@@ -77,6 +80,7 @@ Jellyfin CT122 is running. prox1 now creates the NVIDIA UVM device nodes before 
 
 ## Uncommitted work
 
+- 2026-12-08 RLH offboard left code and maps uncommitted: `monitoring/apps-registry.yaml`, `scripts/ops/patch-cadence.sh`, `scripts/uptime-kuma/sync-uptime-kuma-monitors.sh`, `documentation/CLOUDIGAN-LAB-MANAGEMENT.md`, and the Cloudy-Work blue-green server. Restart that MCP after the server change is committed.
 - 2026-12-06 Leantime brand files and `ansible/playbooks/configure-prox1-nvidia-uvm.yml` are local. The unit is already enabled on prox1. This checkpoint commits context files only.
 - 2026-12-01 scripts, registry, and the lab-management doc are still uncommitted.
 - Do not force-push.
@@ -89,7 +93,7 @@ Jellyfin CT122 is running. prox1 now creates the NVIDIA UVM device nodes before 
 # Ops Hub Kimai timer still calls the removed app
 ```
 
-**Next action:** Commit the local Leantime brand and prox1 NVIDIA unit files. Point or remove the Ops Hub Kimai timer on a separate pass. Leave Postgres on 17.12. Leave the SG3428XMP unadopted.
+**Next action:** Wait for yes, then delete the Wix CNAME `university.cloudigan.net`. Commit the RLH offboard files on a separate pass. Leave Postgres on 17.12. Leave the SG3428XMP unadopted.
 
 ---
 
