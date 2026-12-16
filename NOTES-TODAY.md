@@ -1,27 +1,27 @@
 ---
-date: 2026-12-08
+date: 2026-12-16
 purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today
 
 ### Focus
-- RLH University is off the homelab. Public DNS is the remaining step.
+- `support@cloudigan.com` is both the Zammad inbox and the 8x8 admin account.
 
 ### Discoveries / Notes
-- CT203 was on prox3 and CT204 was on prox1. The offboard script destroyed only CT203, then failed the database drop on CT131's local socket.
-- `rlh_university` and its role were dropped on the VIP `10.92.3.23`.
-- HAProxy on CT136 and CT139, NPM, Technitium, NetBox, Kuma, and the NFS file copies are gone.
-- A scan of `/etc` on the other running guests found no remaining RLH config.
+- Alert mail failed because Postfix on CT150 had an empty `relayhost` and delivered to the public address of cloudigan.com. `relayhost` is now `[127.0.0.1]:2525`, which posts to mail.cloudigan.net. Live on the container only. D-HOMELAB-022 already required this path.
+- Zammad Microsoft login failed because the container saw HTTPS as HTTP and did not trust the Docker proxy. `NGINX_SERVER_SCHEME=https` and `RAILS_TRUSTED_PROXIES` now includes `172.18.0.0/16`. A login POST redirects to Microsoft. Live in `/opt/zammad/.env` on CT186.
+- CT187 and CT134 were down after pre-start hook 255. Manual start worked. Traffic was not switched.
+- Spectrum's first hop was the slow internet. The homelab gateway was not the cause.
 
 ### Decisions to Promote
-- None. This was an offboard, not a new policy.
+- None. Outbound mail already follows D-HOMELAB-022. The mailbox split is not decided yet.
 
 ### Blockers / Risks
-- `university.cloudigan.net` is still a public CNAME to `cloudigan.net`. Wait for yes before deleting it. Do not change the apex or `www`.
-- The Wix API key cannot read the zone (`DOMAINS.READ_DNS_ZONES` denied). The record was read with public DNS.
-- The blue-green MCP process still has `rlh-university` until Cloudy-Work `server.js` is committed and the process restarts.
+- `support@cloudigan.com` still opens a Zammad ticket for every message, including 8x8 admin mail.
+- `university.cloudigan.net` is still a public CNAME. Wait for yes before deleting it.
+- CT150 `relayhost` and the Zammad `.env` change are not in git.
 
 ### Links / Commands
-- `scripts/ops/offboard-app.sh`
-- `documentation/CLOUDIGAN-LAB-MANAGEMENT.md`
+- `scripts/monitoring/alertmanager-email-relay.js`
+- CT186 `/opt/zammad/.env`
