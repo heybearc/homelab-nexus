@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-17
 
 ---
 
@@ -8,9 +8,10 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-`support@cloudigan.com` is the Zammad ticket inbox and the 8x8 admin account. Mail to that address opens a ticket, including 8x8 admin mail. Leave `support@` on Zammad. Move the 8x8 admin account to a mailbox Zammad does not fetch.
+Fleet OS upgrade continues. The helpdesk split is done.
 
 ### Recent completions
+- ✅ **Helpdesk mailbox** — 2026-12-17. Zammad on CT186 fetches and sends as `help@cloudigan.com` (D-HOMELAB-031). `support@cloudigan.com` stays the 8x8 admin mailbox. Shipped Cloudigan Mail v1.0.3 (LIVE blue CT196), Cloudigan API v1.3.5 (LIVE blue CT181), and Chapter Hub v0.29.5 (LIVE green CT194). Both colors of each app are on that release.
 - ✅ **Zammad Microsoft login** — 2026-12-16. CT186 was seeing HTTPS logins as HTTP, so the session cookie never stuck and Microsoft sign-in failed the authenticity check. `.env` now sets `NGINX_SERVER_SCHEME=https` and `RAILS_TRUSTED_PROXIES` includes `172.18.0.0/16`. A login POST redirects to `login.microsoftonline.com`. Live on the container only.
 - ✅ **Alert mail relay** — 2026-12-16. Postfix on CT150 had an empty `relayhost` and was delivering to the public address of cloudigan.com, which refused it. `relayhost` is now `[127.0.0.1]:2525`, which posts to https://mail.cloudigan.net/v1/send as `notifications@cloudigan.com` (D-HOMELAB-022). A test to cory@cloudigan.com was accepted. Live on the container only.
 - ✅ **Standby containers started** — 2026-12-16. CT187 factorpoint-green and CT134 theoshift-blue were down after a pre-start hook failure. Both are running. Traffic was not switched.
@@ -39,21 +40,19 @@
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. Move the 8x8 admin account off `support@cloudigan.com`. Keep that address as the only mailbox Zammad fetches.
-2. After yes, delete only the Wix CNAME `university.cloudigan.net` → `cloudigan.net`. Leave the apex and `www`.
-3. Leave Quote Builder CT200/CT201 alone.
-4. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
-5. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
-6. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
-7. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
-8. Postgres stays 17.12 (D-HOMELAB-024). Primary is CT131. Replica CT151 is streaming and its root disk is still NFS.
-9. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
+1. After yes, delete only the Wix CNAME `university.cloudigan.net` → `cloudigan.net`. Leave the apex and `www`.
+2. Leave Quote Builder CT200/CT201 alone.
+3. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
+4. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
+5. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
+6. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
+7. Postgres stays 17.12 (D-HOMELAB-024). Primary is CT131. Replica CT151 is streaming and its root disk is still NFS.
+8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
 - None.
 
 ### Paused (unchanged)
-- **Cloudigan Mail Gateway** — NPM + GitHub push
 - **Cloudigan Vault MSP**
 - **TIP Generator** — removed from the patch rotation. CT190 and CT191 are stopped, `onboot=0`, root disks on `truenas-zvol`.
 - **LDC / QuantShift / chapter-hub-dev destroy** — approved retire later only
@@ -63,7 +62,7 @@
 ## Known Issues
 
 - **CT150 mail relay is live only** — 2026-12-16. `relayhost=[127.0.0.1]:2525` and `smtp_tls_security_level=none` are set with `postconf` on the monitoring container. A rebuild would go back to direct delivery.
-- **Zammad proxy env is live only** — 2026-12-16. `NGINX_SERVER_SCHEME` and `RAILS_TRUSTED_PROXIES` are in `/opt/zammad/.env` on CT186. They are not in this repo.
+- **Zammad proxy env is live only** — 2026-12-16. `NGINX_SERVER_SCHEME` and `RAILS_TRUSTED_PROXIES` are in `/opt/zammad/.env` on CT186. The Graph mailbox `help@cloudigan.com` is in the Zammad database. Neither is in this repo.
 - **LXC pre-start hook 255** — 2026-12-16. CT134 and CT187 failed `lxc.hook.pre-start` during vzreboot and stayed down. Manual `pct start` worked. CT134 warns that systemd 259 may need nesting. CT187 already has nesting.
 - **offboard-app.sh handles one container** — 2026-12-08. It takes the first registry instance. A blue-green pair needs the second color removed by hand. The database drop uses CT131's local socket and failed; `rlh_university` was dropped on the VIP `10.92.3.23`.
 - **vzdump can freeze a live LXC** — 2026-10-30 job `c9d7131d` suspended CT132 (theoshift-green) after a day-long rsync. Live was switched to blue CT134. The final rsync was still stuck when checked. Confirm the cgroup is thawed before treating green as standby.
@@ -101,7 +100,7 @@
 # Ops Hub Kimai timer still calls the removed app
 ```
 
-**Next action:** Move the 8x8 admin account off `support@cloudigan.com`. Leave that address as the Zammad inbox. The Wix CNAME `university.cloudigan.net` still waits for yes. Commit the RLH offboard files on a separate pass. Leave Postgres on 17.12. Leave the SG3428XMP unadopted.
+**Next action:** The Wix CNAME `university.cloudigan.net` still waits for yes. Commit the RLH offboard files on a separate pass. Leave Postgres on 17.12. Leave the SG3428XMP unadopted. `support@cloudigan.com` stays the 8x8 mailbox.
 
 ---
 

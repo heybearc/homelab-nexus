@@ -1,12 +1,12 @@
 ---
-date: 2026-12-16
+date: 2026-12-17
 purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today
 
 ### Focus
-- `support@cloudigan.com` is both the Zammad inbox and the 8x8 admin account.
+- `help@cloudigan.com` is the Zammad helpdesk mailbox. `support@cloudigan.com` stays the 8x8 admin mailbox.
 
 ### Discoveries / Notes
 - Alert mail failed because Postfix on CT150 had an empty `relayhost` and delivered to the public address of cloudigan.com. `relayhost` is now `[127.0.0.1]:2525`, which posts to mail.cloudigan.net. Live on the container only. D-HOMELAB-022 already required this path.
@@ -15,13 +15,16 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 - Spectrum's first hop was the slow internet. The homelab gateway was not the cause.
 
 ### Decisions to Promote
-- None. Outbound mail already follows D-HOMELAB-022. The mailbox split is not decided yet.
+- None. Outbound mail already follows D-HOMELAB-022. Zammad now fetches and sends as `help@cloudigan.com`.
 
 ### Blockers / Risks
-- `support@cloudigan.com` still opens a Zammad ticket for every message, including 8x8 admin mail.
+- 8x8 admin mail stays on `support@cloudigan.com`. Zammad no longer fetches that mailbox.
 - `university.cloudigan.net` is still a public CNAME. Wait for yes before deleting it.
 - CT150 `relayhost` and the Zammad `.env` change are not in git.
 
 ### Links / Commands
 - `scripts/monitoring/alertmanager-email-relay.js`
 - CT186 `/opt/zammad/.env`
+- qa-01 `/opt/tests/shared/detect-standby.sh` now resolves `chapter-hub` to blue-hub and green-hub. The repo copy is `.cloudy-work/_cloudy-ops/scripts/qa-01-shared/detect-standby.sh`.
+- Shipped 2026-12-17: Cloudigan Mail v1.0.3 LIVE blue, Cloudigan API v1.3.5 LIVE blue, Chapter Hub v0.29.5 LIVE green. Both colors match. n8n workflows do not name the helpdesk address.
+- D-HOMELAB-031 records the mailbox split.

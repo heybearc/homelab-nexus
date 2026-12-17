@@ -210,7 +210,7 @@
 **Date:** 2026-11-25
 **Context:** Apps send through a mix of direct Microsoft Graph logins and Cloudigan Mail. `noreply@cloudigan.com` cannot take a reply. Documenso already sends as `sales@`.
 **Decision:** Every outbound message goes through Cloudigan Mail (`POST /v1/send`). `noreply@cloudigan.com` is only for mail that must not be replied to. An app that must handle a reply sends as its own mailbox. Monitoring and ops alerts send as `notifications@cloudigan.com`.
-**Consequences:** The Alertmanager relay on CT150 stops calling Graph directly. Each sender has its own API key and from-address. Inbound mail (Zammad `support@`) and ntfy stay off this path.
+**Consequences:** The Alertmanager relay on CT150 stops calling Graph directly. Each sender has its own API key and from-address. Inbound mail (Zammad `help@`) and ntfy stay off this path.
 
 ## D-HOMELAB-023: SG3428XMP discovery sender does not transmit on 3.20.28
 **Date:** 2026-11-26
@@ -259,6 +259,12 @@
 **Context:** After the 2026-12-05 prox1 boot, the NVIDIA driver was loaded but `/dev/nvidia-uvm` and `/dev/nvidia-uvm-tools` did not exist. HA started Jellyfin CT122, the start failed, and the service stayed in error.
 **Decision:** `nvidia-uvm-nodes.service` runs `nvidia-modprobe -u` and finishes before `pve-ha-lrm` and `pve-guests`.
 **Consequences:** The unit is enabled on prox1. The files are `ansible/files/prox1/` and `ansible/playbooks/configure-prox1-nvidia-uvm.yml`.
+
+## D-HOMELAB-031: Helpdesk mail is help@cloudigan.com
+**Date:** 2026-12-17
+**Context:** `support@cloudigan.com` is the 8x8 admin account and cannot be changed. Zammad was fetching that mailbox, so 8x8 mail opened tickets.
+**Decision:** Zammad fetches and sends as `help@cloudigan.com`. `support@cloudigan.com` stays the 8x8 admin mailbox.
+**Consequences:** Cloudigan Mail default Reply-To, Chapter Hub reply-to, and Cloudigan API support mail use `help@`. Shipped 2026-12-17: mail v1.0.3, API v1.3.5, Chapter Hub v0.29.5.
 
 ## D-HOMELAB-002: TIP Generator Template Management Approach
 **Date:** 2026-04-17

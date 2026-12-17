@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-17
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -46,8 +46,7 @@
 ### Low Priority
 - [x] **HHV** — offboarded 2026-11-30. CT198 and CT199 destroyed. Public DNS left on Cloudflare.
 - [x] **RLH University** — offboarded 2026-12-08. CT203 and CT204 destroyed. Public CNAME `university.cloudigan.net` is still on Wix.
-- [ ] **support@cloudigan.com** — Zammad opens a ticket for every message, and the same address is the 8x8 admin account. Move 8x8 to a mailbox Zammad does not fetch.
-- [ ] **Cloudigan Mail Gateway** — NPM + GitHub push
+- [x] **help@cloudigan.com** — Zammad fetches and sends as this mailbox (2026-12-17). `support@cloudigan.com` stays the 8x8 admin mailbox.
 - [ ] **Cloudigan Vault MSP**
 - [x] **TIP Generator** — archived. CT190 and CT191 are stopped and removed from the patch rotation (2026-11-10).
 - [x] **Personal Ops Center** — live as Ops Hub, CT202, https://ops.cloudigan.net (D-065, 2026-10-06). Planner follow-up stays in the ops-hub repo.
