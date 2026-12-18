@@ -75,7 +75,7 @@ python scripts/n8n-workflow-examples.py
 
 ## API Configuration
 
-**Endpoint:** `https://n8n.cloudigan.net/api/v1`  
+**Endpoint:** `https://flows.cloudigan.net/api/v1`  
 **Authentication:** JWT Bearer Token (X-N8N-API-KEY header)  
 **Token Issued:** 2026-02-06 (IAT: 1775677141)  
 **User ID:** 46da194a-30c1-4bec-94f1-33973d67f373
@@ -249,7 +249,7 @@ executions = client.list_executions()
 ```bash
 # Test API connectivity
 curl -H "X-N8N-API-KEY: $N8N_API_TOKEN" \
-     https://n8n.cloudigan.net/api/v1/workflows
+     https://flows.cloudigan.net/api/v1/workflows
 
 # Check environment variables
 python -c "import os; from dotenv import load_dotenv; load_dotenv(); print(os.getenv('N8N_API_URL'))"

@@ -16,7 +16,7 @@ This document summarizes all API integrations configured in the homelab-nexus re
 ### 1. n8n Automation Platform ✅
 
 **Purpose:** Workflow automation and orchestration  
-**Endpoint:** `https://n8n.cloudigan.net/api/v1`  
+**Endpoint:** `https://flows.cloudigan.net/api/v1`  
 **Authentication:** JWT Bearer Token (X-N8N-API-KEY header)
 
 **Client:** `@/Users/cory/Projects/homelab-nexus/scripts/n8n-api-client.py`  
@@ -89,7 +89,7 @@ All API credentials are stored in `@/Users/cory/Projects/homelab-nexus/.env`:
 
 ```bash
 # n8n Automation Platform
-N8N_API_URL=https://n8n.cloudigan.net/api/v1
+N8N_API_URL=https://flows.cloudigan.net/api/v1
 N8N_API_TOKEN=<jwt-token>
 
 # Vikunja Task Management

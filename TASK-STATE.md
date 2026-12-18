@@ -57,7 +57,7 @@ Singleton HA, Postgres dumps, WAL archive, and the backup lock wait were set on 
 8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
-- None.
+- **Chatwoot install** — 2026-12-18. Packet is `HANDOFF-CHATWOOT.md`. Install self-hosted Chatwoot Community Edition as one LXC at https://chat.cloudigan.net. Leave Zammad as the ticket desk. Do not start this while Fleet OS upgrade is the current task unless Cory asks.
 
 ### Paused (unchanged)
 - **Cloudigan Vault MSP**
@@ -78,7 +78,7 @@ Singleton HA, Postgres dumps, WAL archive, and the backup lock wait were set on 
 - **prox1 hdd-pool degraded** — 2026-12-18. Disk `ST6000VN0033-2EE110` serial `ZAD8KXQN` is faulted. Capacity 6.00 TB. RAIDZ1 has no remaining redundancy. No known data errors.
 - **Midnight backups not yet proven** — 2026-12-18. `lockwait` is 720 minutes. The bundled prox1 jobs still serialize on `/var/run/vzdump.lock`. Confirm CT172, CT194, and CT197 after the next midnight run.
 - **Corosync is one link** — 2026-12-18. Membership still uses `10.92.0.5`, `.6`, and `.7` only.
-- **n8n HTTPS name** — 2026-12-18. `n8n.cloudigan.net` resolves to `10.92.3.79`. The container answers on 5678 and is not listening on 443.
+- **n8n URL** — 2026-12-18. Use `https://flows.cloudigan.net`. NPM host `flows.cloudigan.net` forwards to `10.92.3.79:5678`. Lab name `n8n.cloudigan.net` is removed.
 - **Postgres HA scripts are live only** — 2026-12-18. Dump, replica rebuild, WAL receive, restore drill, alert rule, and failover webhook are on prox1 and CT150. Repo copies are not committed.
 - **No LXC live migration** — `pct migrate --online` still dies on pve-container 6.1.14 and 6.1.18 ("lxc live migration is currently not implemented"). Host patching uses `--restart` for containers and `qm migrate --online` for VMs. Guests without `onboot=1` stay stopped after the host `startall`.
 - **prox1 storage VLAN is up** — `10.92.2.5` on `vmbr0922`. `ens3f0` still carries guest VLAN 923 as well as storage VLAN 922.

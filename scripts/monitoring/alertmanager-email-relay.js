@@ -53,6 +53,11 @@ const server = new SMTPServer({
     simpleParser(stream)
       .then(async (parsed) => {
         const to = addresses(parsed.to);
+        if (to.length === 0 && session.envelope && Array.isArray(session.envelope.rcptTo)) {
+          for (const rcpt of session.envelope.rcptTo) {
+            if (rcpt && rcpt.address) to.push(rcpt.address);
+          }
+        }
         if (to.length === 0) throw new Error('message has no recipient');
         console.log(`Forwarding alert email to ${to.join(',')}: ${parsed.subject || ''}`);
         await sendViaGateway(to, parsed.subject, parsed.html, parsed.text);

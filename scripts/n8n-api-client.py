@@ -18,7 +18,7 @@ class N8nClient:
     """Client for interacting with n8n API"""
     
     def __init__(self):
-        self.api_url = os.getenv('N8N_API_URL', 'https://n8n.cloudigan.net/api/v1')
+        self.api_url = os.getenv('N8N_API_URL', 'https://flows.cloudigan.net/api/v1')
         self.api_token = os.getenv('N8N_API_TOKEN')
         
         if not self.api_token:

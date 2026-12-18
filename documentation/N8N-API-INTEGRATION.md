@@ -19,7 +19,7 @@ This document describes the n8n API integration for homelab automation. The n8n 
 The following environment variables are configured in `.env`:
 
 ```bash
-N8N_API_URL=https://n8n.cloudigan.net/api/v1
+N8N_API_URL=https://flows.cloudigan.net/api/v1
 N8N_API_TOKEN=<JWT token>
 ```
 
@@ -95,7 +95,7 @@ All API requests require the `X-N8N-API-KEY` header:
 
 ```bash
 curl -H "X-N8N-API-KEY: <token>" \
-     https://n8n.cloudigan.net/api/v1/workflows
+     https://flows.cloudigan.net/api/v1/workflows
 ```
 
 ### Endpoints
@@ -277,7 +277,7 @@ print(f"Created workflow: {new_workflow['id']}")
 ```bash
 # Test API connectivity
 curl -H "X-N8N-API-KEY: $N8N_API_TOKEN" \
-     https://n8n.cloudigan.net/api/v1/workflows
+     https://flows.cloudigan.net/api/v1/workflows
 
 # Check environment variables
 python -c "import os; from dotenv import load_dotenv; load_dotenv(); print(os.getenv('N8N_API_URL'))"

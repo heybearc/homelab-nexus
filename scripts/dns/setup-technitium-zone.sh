@@ -85,7 +85,7 @@ echo "=== Verify ==="
 sleep 3
 echo -n "Primary SOA: "; dig @"${TECH_PRIMARY}" "${DNS_ZONE}" SOA +short | head -1
 echo -n "Standby SOA: "; dig @"${TECH_STANDBY}" "${DNS_ZONE}" SOA +short | head -1
-echo -n "Standby n8n:   "; dig @"${TECH_STANDBY}" "n8n.${DNS_ZONE}" A +short | head -1
+echo -n "Standby flows: "; dig @"${TECH_STANDBY}" "flows.${DNS_ZONE}" A +short | head -1
 
 cat <<EOF
 

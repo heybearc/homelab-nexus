@@ -12,9 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 IDS_FILE = ROOT / "workflows" / "ops" / "workflow-ids.json"
 
-API = os.environ.get("N8N_API_URL", "http://10.92.3.79:5678/api/v1").replace(
-    "https://n8n.cloudigan.net/api/v1", "http://10.92.3.79:5678/api/v1"
-).rstrip("/")
+API = os.environ.get("N8N_API_URL", "https://flows.cloudigan.net/api/v1").rstrip("/")
 TOKEN = os.environ.get("N8N_API_TOKEN", "")
 
 ZAMMAD_CREATE_WF = "6mcHbtq1wHF8dzBe"

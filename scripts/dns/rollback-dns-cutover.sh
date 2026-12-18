@@ -19,7 +19,7 @@ cat <<EOF
      dns-add-record.sh already targets dc-01 by default
 
 4. Verify:
-     nslookup n8n.cloudigan.net ${DC01_HOST}
+     nslookup flows.cloudigan.net ${DC01_HOST}
 
 Technitium + standby stack can stay running (no harm) until you debug.
 

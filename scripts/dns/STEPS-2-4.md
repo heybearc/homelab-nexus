@@ -27,8 +27,8 @@ Standby (`dns-2` / `10.92.3.203`) has **Secondary** zones for all of the above, 
 **Verify:**
 
 ```bash
-dig @10.92.3.10  n8n.cloudigan.net +short    # → 10.92.3.79
-dig @10.92.3.203 n8n.cloudigan.net +short    # → same (secondary)
+dig @10.92.3.10  flows.cloudigan.net +short    # → 10.92.3.3
+dig @10.92.3.203 flows.cloudigan.net +short    # → same (secondary)
 dig @10.92.3.10  dns.cloudigan.net +short    # → 10.92.3.3
 ```
 
@@ -75,8 +75,8 @@ Open **https://dnsfilter.cloudigan.net** (or `http://10.92.3.11:3000`).
 3. **Test** (from a machine using `10.92.3.11` as resolver):
 
 ```bash
-dig @10.92.3.11 n8n.cloudigan.net +short
-# expect 10.92.3.79 from Technitium, not dc-01
+dig @10.92.3.11 flows.cloudigan.net +short
+# expect 10.92.3.3 from Technitium, not dc-01
 ```
 
 **Standby** (`dnsfilter-2.cloudigan.net` / `10.92.3.204`) is already configured with upstream `10.92.3.203` + `10.92.3.10`.
@@ -122,7 +122,7 @@ Remove dc-01 (`10.92.0.10`) from DHCP DNS.
 
 ```bash
 # Renew DHCP on a test client, then:
-nslookup n8n.cloudigan.net
+nslookup flows.cloudigan.net
 nslookup google.com
 ```
 

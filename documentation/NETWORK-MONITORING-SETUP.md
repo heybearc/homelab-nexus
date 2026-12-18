@@ -11,14 +11,14 @@
 - **Model:** TP-Link SG3428XMP
 - **IP:** 10.92.0.2
 - **Username:** admin
-- **Password:** xmk@xyf7qyq9hac7MGU
+- **Password:** not stored in git
 - **Management:** Web UI at http://10.92.0.2
 
 ### **Gateway/Router**
 - **Model:** TP-Link
 - **IP:** 10.92.0.1
 - **Username:** cloudy_admin
-- **Password:** dxn.ruf5MTB8mbk8npc
+- **Password:** not stored in git
 - **Management:** Web UI at http://10.92.0.1
 
 ---
@@ -32,7 +32,7 @@
 1. **Login to switch:**
    - Go to: http://10.92.0.2
    - Username: `admin`
-   - Password: `xmk@xyf7qyq9hac7MGU`
+   - Password: not stored in git
 
 2. **Navigate to SNMP settings:**
    - Go to: **System** → **SNMP** → **SNMP Config**
@@ -326,5 +326,5 @@ The error occurred at boot and hasn't repeated. This was likely a transient issu
 - Email alerts: cory@cloudigan.com
 
 **Network Devices:**
-- Switch: http://10.92.0.2 (admin / xmk@xyf7qyq9hac7MGU)
-- Gateway: http://10.92.0.1 (cloudy_admin / dxn.ruf5MTB8mbk8npc)
+- Switch: http://10.92.0.2 (admin; password not stored in git)
+- Gateway: http://10.92.0.1 (cloudy_admin; password not stored in git)

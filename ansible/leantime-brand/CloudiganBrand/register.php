@@ -61,8 +61,8 @@ body.loginpage .header img {
 body.loginpage .regpanelinner > a {
     display: flex;
     justify-content: center;
-    width: 550px;
-    max-width: 90vw;
+    width: 100%;
+    max-width: 100%;
     margin: 0;
 }
 body.loginpage .regpanelinner > a img {
@@ -103,8 +103,11 @@ body.loginpage .regpanelinner #login .btn:hover {
     background: #164e7d;
     border-color: #164e7d;
 }
-@media (max-width: 991px) {
-    body.loginpage .regpanelinner > a { display: none; }
+/* Tall and narrow screens hide the side panel, then the form was left in the right column and clipped. */
+@media (max-width: 1200px), (orientation: portrait) {
+    body.loginpage .row .regLeft {
+        display: none !important;
+    }
     body.loginpage .header.hidden-gt-sm {
         display: flex;
         align-items: center;
@@ -118,24 +121,38 @@ body.loginpage .regpanelinner #login .btn:hover {
         margin: 0 !important;
     }
     body.loginpage .row .regRight {
-        min-width: 0 !important;
+        display: flex !important;
+        align-items: flex-start !important;
+        justify-content: center !important;
         width: 100% !important;
-        margin-left: 0 !important;
-        padding: 16px !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 24px 16px 48px !important;
+        box-sizing: border-box !important;
     }
     body.loginpage .regpanel,
     body.loginpage .regpanelinner,
     body.loginpage .regcontent {
-        width: 100% !important;
+        width: min(440px, calc(100vw - 32px)) !important;
         max-width: calc(100vw - 32px) !important;
         min-width: 0 !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
         box-sizing: border-box !important;
+    }
+    body.loginpage .regpanelinner > a {
+        width: 100% !important;
+        max-width: 100% !important;
     }
     body.loginpage .regpanelinner input,
     body.loginpage .regpanelinner .btn {
         max-width: 100% !important;
         box-sizing: border-box !important;
     }
+}
+@media (max-width: 1200px) {
+    body.loginpage .regpanelinner > a { display: none; }
 }
 </style>
 <script>

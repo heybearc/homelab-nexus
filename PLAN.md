@@ -62,7 +62,7 @@ Security: gateway and switch passwords remain in git history; expired NPM cert #
 
 Efficiency: prox1 guest VLAN 923 still shares `ens3f0` with storage; `hdd-pool` degraded on disk `ZAD8KXQN` (6.00 TB); TrueNAS media-pool is interim. Host mail queues are still draining after the 2026-12-18 relay cutover.
 
-Functionality: SG3428XMP never appears for adoption; Intro Skipper analysis not confirmed; joel-win11 has no OS; Scrypted disconnects under load; `n8n.cloudigan.net` points at the container and HTTPS on 443 fails. Keep empty `vmbr0925`. SX3016F stays on the controller. Corosync is still one link.
+Functionality: SG3428XMP never appears for adoption; Intro Skipper analysis not confirmed; joel-win11 has no OS; Scrypted disconnects under load. n8n is `https://flows.cloudigan.net`. Keep empty `vmbr0925`. SX3016F stays on the controller. Corosync is still one link.
 
 ## Update train
 

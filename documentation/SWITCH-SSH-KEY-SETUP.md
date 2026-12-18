@@ -29,7 +29,7 @@ The TP-Link SG3428XMP core switch has been configured for Omada Controller adopt
 ### ✅ SSH Configuration
 - **SSH Config Updated:** `~/.ssh/config` entry created with proper cipher/kex algorithms
 - **Aliases:** `switch`, `sg3428xmp`, `core-switch`
-- **Current Auth:** Password-based (admin / xmk@xyf7qyq9hac7MGU)
+- **Current Auth:** Password-based. The password is not stored in git.
 
 ---
 
@@ -38,7 +38,7 @@ The TP-Link SG3428XMP core switch has been configured for Omada Controller adopt
 ### 1. Upload SSH Public Key (Manual - Web UI Required)
 
 **Access:** `https://10.92.0.2:8443`  
-**Login:** admin / xmk@xyf7qyq9hac7MGU
+**Login:** admin. The password is not stored in git.
 
 **Steps:**
 1. Navigate to **Security → Access Security → SSH Config**
@@ -121,7 +121,7 @@ reload
 The ER7206 gateway at 10.92.0.1 also needs Omada adoption:
 
 **Access:** `https://10.92.0.1:8443`  
-**Login:** cloudy_admin / dxn.ruf5MTB8mbk8npc
+**Login:** cloudy_admin. The password is not stored in git.
 
 **Steps:**
 1. Navigate to **Controller Settings**

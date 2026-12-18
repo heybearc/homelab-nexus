@@ -9,6 +9,7 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 - Singleton HA, Postgres dumps, WAL archive, and backup lock wait are in place. Next is tonight's midnight backup proof, then the faulted prox1 disk.
 
 ### Discoveries / Notes
+- Chatwoot install is queued in `HANDOFF-CHATWOOT.md`. It is not started. Zammad stays the ticket desk. Public site chat stays on the Zammad widget until a later `cloudigan-www` session.
 - CT151 is the writable Postgres primary and holds VIP `10.92.3.23`. CT131 was down from 2026-12-07 until it was rebuilt today on slot `replica_131`. It is streaming.
 - `vzdump` is the Proxmox backup command. 28 jobs write to PBS. VM110 writes to `truenas-backups` so PBS does not back up onto itself.
 - prox1, prox2, and prox3 now relay mail through Cloudigan Mail. New mail sends. About 629 messages on prox1 are still deferred after Graph 429.
@@ -19,7 +20,7 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 - Postgres dumps now cover all 17 application databases on TrueNAS. A `semaphore` restore drill returned 52 tables.
 - Slot `wal_archive` is receiving WAL from CT151. Replica rebuild runs every 15 minutes if streaming stops.
 - 27 guests are Proxmox HA resources. Jellyfin and Plex stay on prox1 (D-HOMELAB-032).
-- `n8n.cloudigan.net` resolves to the container and HTTPS on 443 fails. Port 5678 answers.
+- n8n URL is `https://flows.cloudigan.net`. Removed lab A record `n8n.cloudigan.net` from Technitium and dc-01.
 
 ### Decisions to Promote
 - D-HOMELAB-032 recorded: single containers use Proxmox HA; GPU guests stay on prox1.

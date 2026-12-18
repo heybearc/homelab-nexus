@@ -1,0 +1,29 @@
+groups:
+  - name: postgresql_ha
+    interval: 10s
+    rules:
+      - alert: PostgreSQLPrimaryDown
+        expr: |
+          (pg_up{container="ct131"} == 0 and pg_replication_is_replica{container="ct151"} == 0)
+          or
+          (pg_up{container="ct151"} == 0 and pg_replication_is_replica{container="ct131"} == 0)
+        for: 30s
+        labels:
+          severity: critical
+          component: database
+          action: failover
+        annotations:
+          summary: "Writable PostgreSQL primary is down"
+          description: "The writable Postgres node is unreachable and the other node is not a replica. Failover will promote the remaining replica."
+      - alert: PostgreSQLReplicaNotStreaming
+        expr: |
+          pg_replication_is_replica{container="ct131"} == 1
+          and
+          pg_replication_is_replica{container="ct151"} == 1
+        for: 5m
+        labels:
+          severity: warning
+          component: database
+        annotations:
+          summary: "Both Postgres nodes report replica"
+          description: "Neither CT131 nor CT151 is writable."
