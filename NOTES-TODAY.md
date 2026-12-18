@@ -6,10 +6,12 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ## Today
 
 ### Focus
-- Singleton HA, Postgres dumps, WAL archive, and backup lock wait are in place. Next is tonight's midnight backup proof, then the faulted prox1 disk.
+- Chatwoot is enrolled. Next is tonight's midnight backup proof, then the faulted prox1 disk.
 
 ### Discoveries / Notes
-- Chatwoot install is queued in `HANDOFF-CHATWOOT.md`. It is not started. Zammad stays the ticket desk. Public site chat stays on the Zammad widget until a later `cloudigan-www` session.
+- Chatwoot is live on CT208 `10.92.3.87` at https://chat.cloudigan.net. Zammad stays the ticket desk. Public site chat stays on the Zammad widget until a later `cloudigan-www` session.
+- FactorPoint PR 104 is open for `feature/catalog-review-triage`. LDC Tools v1.65.0 is live. Study-bench is still blocked with no container.
+- Quote Builder webhook for Chatwoot is routed to the `cloudigan-quote-builder` handoff.
 - CT151 is the writable Postgres primary and holds VIP `10.92.3.23`. CT131 was down from 2026-12-07 until it was rebuilt today on slot `replica_131`. It is streaming.
 - `vzdump` is the Proxmox backup command. 28 jobs write to PBS. VM110 writes to `truenas-backups` so PBS does not back up onto itself.
 - prox1, prox2, and prox3 now relay mail through Cloudigan Mail. New mail sends. About 629 messages on prox1 are still deferred after Graph 429.

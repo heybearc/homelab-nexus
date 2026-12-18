@@ -8,7 +8,7 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Singleton HA, Postgres dumps, WAL archive, and the backup lock wait were set on 2026-12-18. Confirm tonight's midnight backups. Fleet OS upgrade is still open.
+Chatwoot CT208 is enrolled at https://chat.cloudigan.net. Confirm tonight's midnight backups. Fleet OS upgrade is still open.
 
 ### Recent completions
 - ✅ **Chatwoot** — 2026-12-18. CT208 `10.92.3.87` prox2. `chatwoot/chatwoot:v4.21.0-ce` plus local pgvector Postgres and Redis. Public `https://chat.cloudigan.net/api` returned 200. Admin password and webhook secret stay in `ansible/secrets/chatwoot.env`. Zammad and the public site widget are unchanged.
@@ -58,7 +58,7 @@ Singleton HA, Postgres dumps, WAL archive, and the backup lock wait were set on 
 8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
-- **Chatwoot site widget** — later `cloudigan-www` session replaces `ZammadChatWidget`. Quote Builder webhook endpoint is a separate packet.
+- **Chatwoot site widget** — later `cloudigan-www` session replaces `ZammadChatWidget`.
 
 ### Paused (unchanged)
 - **Cloudigan Vault MSP**
@@ -100,11 +100,8 @@ Singleton HA, Postgres dumps, WAL archive, and the backup lock wait were set on 
 
 ## Uncommitted work
 
-- 2026-12-18 `scripts/ops/pg-failover.sh`, `scripts/ops/backup-postgres.sh`, `scripts/ops/pg-ensure-replica.sh`, `scripts/ops/pg-wal-archive.sh`, `scripts/ops/pg-restore-drill.sh`, `scripts/ops/pg-repl-pass.py`, `scripts/ops/postgresql-failover-webhook.py`, `scripts/ops/postgresql-ha.yml`, `scripts/monitoring/alertmanager-email-relay.js`, and the password removals in `documentation/SWITCH-SSH-KEY-SETUP.md` and `documentation/NETWORK-MONITORING-SETUP.md` are local. Host mail-relay units and the CT150 disk resize are live only.
 - 2026-12-16 CT150 Postfix `relayhost` and CT186 `/opt/zammad/.env` are live only. They are not in this repo.
-- 2026-12-08 RLH offboard left code and maps uncommitted: `monitoring/apps-registry.yaml`, `scripts/ops/patch-cadence.sh`, `scripts/uptime-kuma/sync-uptime-kuma-monitors.sh`, `documentation/CLOUDIGAN-LAB-MANAGEMENT.md`, and the Cloudy-Work blue-green server. Restart that MCP after the server change is committed.
-- 2026-12-06 Leantime brand files and `ansible/playbooks/configure-prox1-nvidia-uvm.yml` are local. The unit is already enabled on prox1. This checkpoint commits context files only.
-- 2026-12-01 scripts, registry, and the lab-management doc are still uncommitted.
+- Host mail-relay units and the CT150 disk resize are live only.
 - Do not force-push.
 
 ---
