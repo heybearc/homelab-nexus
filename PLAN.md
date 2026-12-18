@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -18,6 +18,7 @@
 - [x] First Saturday promote ran 2026-10-17. Rebuild failed on quoted replicator password, then CT131 was restored streaming. Script fix is `91b1596`.
 - [x] Read patch logs through 2026-11-09. Saturday 2026-11-07 promoted CT131. CT151 was rebuilt as the replica.
 - [x] CT151 datadir was empty on 2026-11-26. Rebuilt again from CT131. Streaming. Stay on PostgreSQL 17.12 (D-HOMELAB-024).
+- [x] CT131 datadir was empty on 2026-12-18. Rebuilt from CT151. Streaming on slot `replica_131`. VIP stayed on CT151.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -35,12 +36,12 @@
 - [x] **AP site migration** — access points are in Cloudigan Lab on CT142 (2026-11-17).
 - [ ] **SG3428XMP discovery** — hardware 3.20, firmware 3.20.28 Build 20260509 (2026-11-26). `V3.36` `3.30.7` does not apply. Inform URL is CT142. `controller discover` sends no UDP. Serial `2247460000486` is in software; the device key is only on the sticker and does not make it announce. Adopt only after it transmits and port/VLAN profiles exist.
 - [ ] **ER7206 capture and adopt** — last. Pre-build WAN, VLAN, DHCP, and firewall on the controller first.
-- [ ] **Rotate the ER7206 password** stored in `documentation/SWITCH-SSH-KEY-SETUP.md` and remove it from git.
+- [ ] **Rotate the ER7206 and switch passwords.** The current docs no longer contain them. Git history still does.
 - [ ] **PBS and snapshot-capable container disks** — VM105–108 and CT151 are on `truenas-zvol`. CT203 and CT204 were destroyed with RLH University on 2026-12-08. NFS `truenas-proxmox` still has the PBS cloud-init image and unused `151-pre-debian12`. Backup jobs target PBS. Do not remove either export yet. D-HOMELAB-027.
 - [x] **Documenso** — CT205 https://sign.cloudigan.net (2026-11-18). Confirmation mail is accepted by Graph and not yet seen in the mailbox.
 
 ### Medium Priority
-- [ ] **Postgres primary placement** — as of 2026-11-18 CT151 is the primary on prox3 and CT131 is the streaming replica on prox1. Do not let Saturday promote CT131. Do not reboot the primary outside Saturday's procedure.
+- [x] **Postgres primary placement** — 2026-12-18 CT151 is the primary on prox3 and CT131 is the streaming replica on prox2. Do not reboot CT151 outside the Monday procedure.
 - [ ] **prox1 guest VLAN layout** — storage `10.92.2.5` is up, but guest VLAN 923 still shares `ens3f0` with storage.
 
 ### Low Priority
@@ -56,9 +57,9 @@
 
 ## Gaps to close
 
-Security: gateway password in git; expired NPM cert #30; five client VMs with no working SSH. SG3428XMP and ER7206 are still outside the controller.
+Security: gateway and switch passwords remain in git history; expired NPM cert #30; five client VMs with no working SSH. SG3428XMP and ER7206 are still outside the controller.
 
-Efficiency: prox1 guest VLAN 923 still shares `ens3f0` with storage; Postgres primary is CT151 on prox3 as of 2026-10-17; `hdd-pool` degraded; TrueNAS media-pool is interim.
+Efficiency: prox1 guest VLAN 923 still shares `ens3f0` with storage; `hdd-pool` degraded on disk `ZAD8KXQN` (6.00 TB); TrueNAS media-pool is interim. Host mail queues are still draining after the 2026-12-18 relay cutover.
 
 Functionality: access points are on CT142 site Home Network, not yet in Cloudigan Lab; SG3428XMP never appears for adoption; Intro Skipper analysis not confirmed; joel-win11 has no OS; Scrypted disconnects under load. Keep empty `vmbr0925`. SX3016F stays on the controller.
 
@@ -70,7 +71,7 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 
 ## Known Issues
 
-- **Postgres primary is CT151 on prox3** as of 2026-11-18, with CT131 streaming on prox1. Saturday's package promote would put the VIP back on CT131. Do not restart the current primary outside Saturday's procedure.
+- **Postgres primary is CT151 on prox3** as of 2026-12-18, with CT131 streaming on prox2. Do not restart the current primary outside the Monday procedure.
 - **Five client VMs still have no SSH**
 - **joel-win11** — OS not installed
 - **Scrypted** — Baichuan disconnects under multi-stream load

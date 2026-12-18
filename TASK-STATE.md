@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 
 ---
 
@@ -8,9 +8,13 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Fleet OS upgrade continues. The helpdesk split is done.
+Postgres pair, host mail relay, CT150 disk, and the stale PBS copies were repaired on 2026-12-18. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **Postgres replica restored** — 2026-12-18. CT151 is the writable primary and holds VIP `10.92.3.23`. CT131 had been down since 2026-12-07. CT131 was rebuilt from CT151 on slot `replica_131` and is streaming. Failover script on CT150 now follows whichever node is primary. CT150 can SSH to both database guests. A dry run did not promote.
+- ✅ **Host mail relay** — 2026-12-18. prox1, prox2, and prox3 Postfix use `[127.0.0.1]:2525` into Cloudigan Mail. New mail is accepted. The old queue is still deferred after Graph returned 429 on the bulk flush.
+- ✅ **CT150 disk** — 2026-12-18. Root grew from 64G to 96G. Usage fell from 93% to 62%. Disk alerts cleared.
+- ✅ **Stale PBS copies** — 2026-12-18. CT194, CT172, and CT197 backed up to PBS after prox1 `vzdump.lock` timeouts. Redis CT192 was restored to CT208 on `10.92.3.250`, answered `PONG`, and CT208 was destroyed. Live CT192 stayed up.
 - ✅ **Helpdesk mailbox** — 2026-12-17. Zammad on CT186 fetches and sends as `help@cloudigan.com` (D-HOMELAB-031). `support@cloudigan.com` stays the 8x8 admin mailbox. Shipped Cloudigan Mail v1.0.3 (LIVE blue CT196), Cloudigan API v1.3.5 (LIVE blue CT181), and Chapter Hub v0.29.5 (LIVE green CT194). Both colors of each app are on that release.
 - ✅ **Zammad Microsoft login** — 2026-12-16. CT186 was seeing HTTPS logins as HTTP, so the session cookie never stuck and Microsoft sign-in failed the authenticity check. `.env` now sets `NGINX_SERVER_SCHEME=https` and `RAILS_TRUSTED_PROXIES` includes `172.18.0.0/16`. A login POST redirects to `login.microsoftonline.com`. Live on the container only.
 - ✅ **Alert mail relay** — 2026-12-16. Postfix on CT150 had an empty `relayhost` and was delivering to the public address of cloudigan.com, which refused it. `relayhost` is now `[127.0.0.1]:2525`, which posts to https://mail.cloudigan.net/v1/send as `notifications@cloudigan.com` (D-HOMELAB-022). A test to cory@cloudigan.com was accepted. Live on the container only.
@@ -46,7 +50,7 @@ Fleet OS upgrade continues. The helpdesk split is done.
 4. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
 5. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
 6. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
-7. Postgres stays 17.12 (D-HOMELAB-024). Primary is CT131. Replica CT151 is streaming and its root disk is still NFS.
+7. Postgres stays 17.12 (D-HOMELAB-024). Primary is CT151 on prox3 and holds the VIP. Replica CT131 on prox2 is streaming. CT151 root disk is `truenas-zvol`. Do not reboot CT151 outside the Monday procedure.
 8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
@@ -66,7 +70,9 @@ Fleet OS upgrade continues. The helpdesk split is done.
 - **LXC pre-start hook 255** — 2026-12-16. CT134 and CT187 failed `lxc.hook.pre-start` during vzreboot and stayed down. Manual `pct start` worked. CT134 warns that systemd 259 may need nesting. CT187 already has nesting.
 - **offboard-app.sh handles one container** — 2026-12-08. It takes the first registry instance. A blue-green pair needs the second color removed by hand. The database drop uses CT131's local socket and failed; `rlh_university` was dropped on the VIP `10.92.3.23`.
 - **vzdump can freeze a live LXC** — 2026-10-30 job `c9d7131d` suspended CT132 (theoshift-green) after a day-long rsync. Live was switched to blue CT134. The final rsync was still stuck when checked. Confirm the cgroup is thawed before treating green as standby.
-- **Postgres primary is CT131** — rebuilt 2026-11-26. CT151 is the streaming replica (`pg_is_in_recovery=t`, slot `replica_151`, no VIP). Cluster is 17.12. Do not upgrade to 19. Replicator lines in `pg_hba.conf` are `scram-sha-256`. App logins are still `md5`. CT151 root disk is still NFS. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed. Ops Hub still has a Kimai timer button.
+- **Postgres primary is CT151** — 2026-12-18. CT131 is the streaming replica (`pg_is_in_recovery=t`, slot `replica_131`, no VIP). Cluster is 17.12. Do not upgrade to 19. CT151 replicator HBA lines are still `md5`. App logins are still `md5`. `PostgresTooManyConnections` was firing at 83 of about 100. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed. Ops Hub still has a Kimai timer button.
+- **Host mail backlog** — 2026-12-18. prox1 still had about 629 deferred messages after Graph 429. New mail sends. Postfix retries slowly (`smtp_destination_rate_delay=2s`).
+- **prox1 hdd-pool degraded** — 2026-12-18. Disk `ST6000VN0033-2EE110` serial `ZAD8KXQN` is faulted. Capacity 6.00 TB. RAIDZ1 has no remaining redundancy. No known data errors.
 - **No LXC live migration** — `pct migrate --online` still dies on pve-container 6.1.14 and 6.1.18 ("lxc live migration is currently not implemented"). Host patching uses `--restart` for containers and `qm migrate --online` for VMs. Guests without `onboot=1` stay stopped after the host `startall`.
 - **prox1 storage VLAN is up** — `10.92.2.5` on `vmbr0922`. `ens3f0` still carries guest VLAN 923 as well as storage VLAN 922.
 - **prox2 guest trunk is on `enp4s0f1`** — `vmbr0923/924/925` left 1G `eno1`. `vmbr0925` has no guests; its bridge MTU is pinned to 1500.
@@ -76,7 +82,7 @@ Fleet OS upgrade continues. The helpdesk split is done.
 - **Scrypted** — sustained Baichuan disconnect storm possible under multi-stream load; Garage `.remote` often empty; H.265 codec warnings; NFS EBUSY on prune
 - **TrueNAS media-pool** — interim; evacuate before disk rebuild
 - **Technitium** — production passwords (not `admin`/`admin`); API token for automation
-- **prox `hdd-pool` DEGRADED** (verify current status)
+- **prox `hdd-pool` DEGRADED** — verified 2026-12-18. Replace `ZAD8KXQN`.
 - **NPM cert #30** — not attached to a live host. `adguard-2.cloudigan.net` cert is valid through 2027-01-02 (D-HOMELAB-007)
 - **Host packages** — prox1 `apt-get -s upgrade` was empty on 2026-11-26. Running kernel `7.0.14-30-pve`. NVIDIA 550.163.01 DKMS is built for that kernel. Enterprise repo 401. NVIDIA is not apt-held. Pins in `scripts/ops/patch-cadence.sh`: `100 101 122 128 131`. TrueNAS 25.04.2.6 has no update. NPM OpenResty is held
 - **AP controller** — `10.92.0.10` UI ports were closed on 2026-10-04. Access points are still on that controller
@@ -86,6 +92,7 @@ Fleet OS upgrade continues. The helpdesk split is done.
 
 ## Uncommitted work
 
+- 2026-12-18 `scripts/ops/pg-failover.sh`, `scripts/monitoring/alertmanager-email-relay.js`, and the password removals in `documentation/SWITCH-SSH-KEY-SETUP.md` and `documentation/NETWORK-MONITORING-SETUP.md` are local. Host mail-relay units and the CT150 disk resize are live only.
 - 2026-12-16 CT150 Postfix `relayhost` and CT186 `/opt/zammad/.env` are live only. They are not in this repo.
 - 2026-12-08 RLH offboard left code and maps uncommitted: `monitoring/apps-registry.yaml`, `scripts/ops/patch-cadence.sh`, `scripts/uptime-kuma/sync-uptime-kuma-monitors.sh`, `documentation/CLOUDIGAN-LAB-MANAGEMENT.md`, and the Cloudy-Work blue-green server. Restart that MCP after the server change is committed.
 - 2026-12-06 Leantime brand files and `ansible/playbooks/configure-prox1-nvidia-uvm.yml` are local. The unit is already enabled on prox1. This checkpoint commits context files only.
@@ -100,7 +107,7 @@ Fleet OS upgrade continues. The helpdesk split is done.
 # Ops Hub Kimai timer still calls the removed app
 ```
 
-**Next action:** The Wix CNAME `university.cloudigan.net` still waits for yes. Commit the RLH offboard files on a separate pass. Leave Postgres on 17.12. Leave the SG3428XMP unadopted. `support@cloudigan.com` stays the 8x8 mailbox.
+**Next action:** Replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Commit the failover script, mail-relay recipient fix, and password-doc cleanup on a separate pass. Leave the SG3428XMP unadopted.
 
 ---
 
