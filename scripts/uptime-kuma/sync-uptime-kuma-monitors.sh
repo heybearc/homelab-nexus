@@ -86,7 +86,6 @@ add_http "Jellyfin (Public)" "https://jellyfin.cloudigan.net"
 add_http "Netbox (Public)" "https://netbox.cloudigan.net"
 add_http "n8n (Public)" "https://flows.cloudigan.net/healthz"
 add_http "Uptime Kuma (Public)" "https://uptime.cloudigan.net"
-add_http "RLH University (Public)" "https://university.cloudigan.net"
 add_http "ERPNext (Public)" "https://erp.cloudigan.net/login"
 
 # --- internal HTTP checks ---

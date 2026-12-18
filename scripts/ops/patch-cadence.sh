@@ -46,7 +46,6 @@ PAIRS=(
   "cloudigan-mail|is_cloudigan_mail|196|197|3020|/health"
   "chapter-hub|is_chapter_hub|193|194|3001|/"
   "cloudigan-quote-builder|is_cloudigan_quote_builder|200|201|3001|/"
-  "rlh-university|is_rlh_university|203|204|3001|/"
 )
 
 # name|ct ids
@@ -94,8 +93,7 @@ ssh_gate() {
     "/usr/local/sbin/patch-cadence.sh promote cloudigan-api"|\
     "/usr/local/sbin/patch-cadence.sh promote cloudigan-mail"|\
     "/usr/local/sbin/patch-cadence.sh promote chapter-hub"|\
-    "/usr/local/sbin/patch-cadence.sh promote cloudigan-quote-builder"|\
-    "/usr/local/sbin/patch-cadence.sh promote rlh-university")
+    "/usr/local/sbin/patch-cadence.sh promote cloudigan-quote-builder")
       exec ${SSH_ORIGINAL_COMMAND}
       ;;
     *)

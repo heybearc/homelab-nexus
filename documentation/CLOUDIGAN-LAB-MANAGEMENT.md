@@ -21,7 +21,6 @@ Leave off the plan: TIP Generator (CT190, CT191, Level B archive, offboard pendi
 | Cloudigan API | CT181 / CT182 | prox3 / prox1 | Sunday standby, then promote |
 | Cloudigan Mail | CT196 / CT197 | prox3 / prox1 | Sunday standby, then promote |
 | Quote Builder | CT200 / CT201 | prox3 / prox1 | Sunday standby, then promote |
-| RLH University | CT203 / CT204 | prox3 / prox1 | Sunday standby, then promote |
 | LDC Tools | CT133 / CT135 | prox3 / prox2 | Tuesday apps group |
 | QuantShift web | CT137 / CT138 | prox3 / prox2 | Tuesday apps group |
 | QuantShift bot | CT100 running, CT101 stopped | prox2 | Tuesday apps group |
@@ -57,12 +56,9 @@ cd ansible && ansible-playbook playbooks/enroll-production.yml \
 | App | Live | Standby | Public URL | Enrolled |
 |---|---|---|---|---|
 | FactorPoint (`factorpoint`) | CT185 `10.92.3.183` prox3 | CT187 `10.92.3.187` prox1 | https://factorpoint.io | 2026-11-30 |
-| The RLH University (`rlh-university`) | CT203 `10.92.3.102` prox3 | CT204 `10.92.3.103` prox1 | https://university.cloudigan.net | 2026-11-27 |
 | Documenso (`documenso`) | CT205 `10.92.3.5` prox2 | none | https://sign.cloudigan.net | 2026-12-01 |
 | Leantime (`leantime`) | CT206 `10.92.3.84` prox2 | none | https://work.cloudigan.net | 2026-12-01 |
 | ERPNext (`erpnext`) | CT207 `10.92.3.86` prox2 | none | https://erp.cloudigan.net | 2026-12-02 |
-
-RLH listens on port 3001. Health path is `/`. Database `rlh_university` is on the Postgres VIP `10.92.3.23`. Root disks are `truenas-zvol` (16G). Repo `https://github.com/heybearc/rlh-university`. Local `~/Projects/rlh-university`. APP-MAP has the container record.
 
 Documenso listens on port 3000. Database `documenso` is on the Postgres VIP. Vars file `ansible/group_vars/documenso_deploy.yml` still says node prox1. The running container is on prox2. Leantime listens on port 8080 and uses MySQL inside CT206, not the shared Postgres VIP. Image pin `leantime/leantime:3.17.0`. Vars file `ansible/group_vars/leantime_deploy.yml`.
 
@@ -97,21 +93,6 @@ Live is blue. HAProxy `use_backend` for `is_factorpoint` is `factorpoint_blue`. 
 | 8 Patch ring | Done. `factorpoint\|is_factorpoint\|185\|187\|3001\|/` is in `PAIRS` and the promote allow-list. `/usr/local/sbin/patch-cadence.sh` on prox1 includes `factorpoint`. |
 | 9 Alerts | Public 307 is an accepted code. ContainerDown uses the node exporter targets, which are up. |
 | 10 Release path | Registered for `deploy_to_standby`. Both nodes were healthy at enrollment. The last standby deploy, 2026-11-21, failed after the build because PM2 on blue had no process named `factorpoint`. |
-
-## RLH status (2026-11-27)
-
-| Item | State |
-|---|---|
-| 1 Identity | Done. APP-MAP and MCP id `rlh-university`. |
-| 2 Edge | Names, NPM, and the cert exist. On 2026-11-27 the public URL returned 503 from OpenResty. HAProxy `use_backend rlh-university-green` is the public rule. Neither container is listening on 3001. |
-| 3 Data | Done. `rlh_university` is not a superuser (`rolsuper=false`, `rolcreatedb=false`, `rolcreaterole=false`). Password stays in the gitignored secret and the container `.env`. |
-| 4 Guest backup | Jobs for CT203 and CT204 now target PBS. Neither guest is in the datastore yet, so the NFS file copies from 2026-11-27 stay: `file-backups/rlh-university-blue-203-2026-11-27.tar.zst` (735M) and `rlh-university-green-204-2026-11-27.tar.zst` (738M). |
-| 5 Boot | Done. `onboot=1` on CT203 and CT204. |
-| 6 Metrics | Done. Registry has the public URL. `node_exporter` and `promtail` were already active. After sync, CT150 shows both `10.92.3.102` and `10.92.3.103` up. |
-| 7 Uptime | Done. Uptime Kuma monitor `RLH University (Public)` for `https://university.cloudigan.net`. Service restarted. |
-| 8 Patch ring | Done. `rlh-university\|is_rlh_university\|203\|204\|3001\|/` is in `PAIRS` and the promote allow-list, including `/usr/local/sbin/patch-cadence.sh` on prox1. |
-| 9 Alerts | Kuma will see the 503. Node exporter stays up while the app process is down, so ContainerDown does not cover that. |
-| 10 Release path | Registered for `deploy_to_standby`. The containers have the source tree and `.env`, and no `node_modules` or `.next` build. Blue has no `node` binary. Green has Node 20.19.2. Nothing is listening on 3001. |
 
 ## Documenso status (2026-12-01)
 
@@ -164,6 +145,3 @@ Single guest. `enroll-production.yml` does not apply. MariaDB stays inside CT207
 | 9 Alerts | Host metrics and the public URL use the existing critical and warning routes. |
 | 10 Release path | Not a blue-green app. |
 
-## Out of scope
-
-Product features, homepage copy, and the first release slice belong to `~/Projects/rlh-university` and `_cloudy-ops/handoffs/rlh-university.md`. This plan keeps the app running. It does not build the product.

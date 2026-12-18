@@ -75,14 +75,6 @@ apps:
     uptime:
       - { name: "Quote Builder (Public)", url: "https://quotes.cloudigan.net" }
 
-  - id: rlh-university
-    tier: production
-    instances:
-      - { instance: rlh-university-blue, ctid: 203, ip: 10.92.3.102 }
-      - { instance: rlh-university-green, ctid: 204, ip: 10.92.3.103 }
-    uptime:
-      - { name: "RLH University (Public)", url: "https://university.cloudigan.net" }
-
   # CT101 is the stopped bot standby. It stays out of this list so the watchdog does not start it.
   - id: quantshift
     tier: production
