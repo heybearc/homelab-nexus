@@ -1,0 +1,52 @@
+---
+# Chatwoot CE (single LXC, not blue-green).
+# Public name chat.cloudigan.net. Postgres pgvector and Redis run in the same container.
+# Subnet 10.92.3.0/24 + vmbr0923. Root disk on truenas-zvol.
+
+chatwoot_name: chatwoot
+chatwoot_ctid: 208
+chatwoot_function: utility
+chatwoot_ip: "10.92.3.87"
+chatwoot_cidr: 24
+chatwoot_gateway: "10.92.3.1"
+chatwoot_bridge: vmbr0923
+chatwoot_memory: 8192
+chatwoot_cores: 4
+chatwoot_disk: 48
+chatwoot_port: 3000
+chatwoot_domain: chat.cloudigan.net
+chatwoot_app_url: "https://chat.cloudigan.net"
+chatwoot_image: "chatwoot/chatwoot:v4.21.0-ce"
+chatwoot_postgres_image: "pgvector/pgvector:pg16"
+chatwoot_redis_image: "redis:alpine"
+chatwoot_template: local:vztmpl/ubuntu-26.04-standard_26.04-1_amd64.tar.zst
+chatwoot_template_file: ubuntu-26.04-standard_26.04-1_amd64.tar.zst
+chatwoot_storage: truenas-zvol
+chatwoot_node: prox2
+
+chatwoot_nameserver: "10.92.3.10"
+chatwoot_searchdomain: cloudigan.net
+
+chatwoot_dns_target_ip: "10.92.3.3"
+chatwoot_admin_email: "cory@cloudigan.com"
+chatwoot_admin_name: "Cory"
+chatwoot_from_email: "hello@cloudigan.com"
+chatwoot_from_name: "Cloudigan"
+
+chatwoot_secrets_file: "{{ playbook_dir }}/../secrets/chatwoot.env"
+chatwoot_mail_key_file: "{{ playbook_dir }}/../secrets/documenso-mail-relay.env"
+chatwoot_backup_storage: pbs
+chatwoot_backup_schedule: daily
+
+technitium_url: "{{ lookup('env', 'TECHNITIUM_URL') | default('http://10.92.3.10:5380', true) }}"
+technitium_api_token: "{{ lookup('env', 'TECHNITIUM_API_TOKEN') | default('', true) }}"
+
+npm_url: "{{ lookup('env', 'NPM_URL') | default('http://10.92.3.3:81', true) }}"
+npm_email: "{{ lookup('env', 'NPM_EMAIL') | default('admin@cloudigan.net', true) }}"
+npm_password: "{{ lookup('env', 'NPM_PASSWORD') | default('', true) }}"
+npm_ssl: true
+
+netbox_url: "{{ lookup('env', 'NETBOX_URL') | default('http://10.92.3.18', true) }}"
+netbox_token: "{{ lookup('env', 'NETBOX_TOKEN') | default('', true) }}"
+
+homelab_ssh_config: "{{ playbook_dir }}/../../.cloudy-work/ssh_config_master.conf"

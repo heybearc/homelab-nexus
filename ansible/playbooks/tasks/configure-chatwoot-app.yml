@@ -1,0 +1,93 @@
+---
+- name: Load Chatwoot secrets
+  ansible.builtin.include_vars: "{{ chatwoot_secrets_file }}"
+
+- name: Create the Cloudigan account, admin, inbox, and webhook
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} "pct exec {{ chatwoot_ctid }} -- bash -c 'cat > /opt/chatwoot/bootstrap.rb'" <<'RUBY'
+    admin_email = ENV.fetch("CHATWOOT_ADMIN_EMAIL")
+    admin_password = ENV.fetch("CHATWOOT_ADMIN_PASSWORD")
+    webhook_secret = ENV.fetch("CHATWOOT_WEBHOOK_SECRET")
+
+    account = Account.find_by(name: "Cloudigan") || Account.create!(name: "Cloudigan", locale: "en")
+    user = User.find_by(email: admin_email)
+    if user.nil?
+      user = User.new(
+        name: "Cory",
+        email: admin_email,
+        password: admin_password,
+        password_confirmation: admin_password,
+        type: "SuperAdmin"
+      )
+      user.skip_confirmation!
+      user.save!
+    end
+    AccountUser.find_or_create_by!(account_id: account.id, user_id: user.id) do |au|
+      au.role = :administrator
+    end
+
+    widget = Channel::WebWidget.find_by(account_id: account.id, website_url: "https://www.cloudigan.com")
+    if widget.nil?
+      widget = Channel::WebWidget.create!(
+        account: account,
+        website_url: "https://www.cloudigan.com",
+        widget_color: "#1f93ff",
+        welcome_title: "Cloudigan",
+        welcome_tagline: "Leave a message and we will reply.",
+        allowed_domains: "www.cloudigan.com,cloudigan.com,cloudigan.vercel.app,localhost"
+      )
+    else
+      widget.update!(
+        allowed_domains: "www.cloudigan.com,cloudigan.com,cloudigan.vercel.app,localhost",
+        welcome_title: "Cloudigan",
+        welcome_tagline: "Leave a message and we will reply."
+      )
+    end
+
+    widget.update!(
+      pre_chat_form_enabled: true,
+      pre_chat_form_options: {
+        "pre_chat_message" => "Share your name, email, and company so we can follow up.",
+        "pre_chat_fields" => [
+          { "field_type" => "standard", "label" => "Full name", "name" => "fullName", "type" => "text", "required" => true, "enabled" => true },
+          { "field_type" => "standard", "label" => "Email Address", "name" => "emailAddress", "type" => "email", "required" => true, "enabled" => true },
+          { "field_type" => "contact_attribute", "label" => "Company", "name" => "companyName", "type" => "text", "required" => true, "enabled" => true }
+        ]
+      }
+    )
+
+    inbox = Inbox.find_by(account_id: account.id, name: "Cloudigan website")
+    inbox ||= Inbox.create!(account: account, name: "Cloudigan website", channel: widget)
+    inbox.update!(
+      enable_auto_assignment: true,
+      working_hours_enabled: true,
+      timezone: "America/New_York",
+      out_of_office_message: "We are away right now. Leave a message and we will reply."
+    )
+    InboxMember.find_or_create_by!(inbox_id: inbox.id, user_id: user.id)
+
+    hook = Webhook.find_by(account_id: account.id, url: "https://quotes.cloudigan.net/api/webhooks/chatwoot")
+    if hook.nil?
+      hook = Webhook.create!(
+        account: account,
+        inbox: inbox,
+        url: "https://quotes.cloudigan.net/api/webhooks/chatwoot",
+        subscriptions: ["conversation_created", "message_created"]
+      )
+    end
+    if hook.respond_to?(:secret) && hook.secret.blank?
+      hook.update!(secret: webhook_secret)
+    end
+
+    token = user.access_token || user.create_access_token
+    puts({ account_id: account.id, inbox_id: inbox.id, webhook_id: hook.id, website_token: widget.website_token, access_token: token.token }.to_json)
+    RUBY
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} "pct push {{ chatwoot_ctid }} /opt/chatwoot/bootstrap.rb /opt/chatwoot/bootstrap.rb" >/dev/null 2>&1 || true
+    ssh -F {{ homelab_ssh_config }} -i {{ lookup('env', 'HOME') }}/.ssh/homelab_root root@{{ chatwoot_ip }} \
+      "docker cp /opt/chatwoot/bootstrap.rb chatwoot-rails:/tmp/bootstrap.rb && docker exec -e CHATWOOT_ADMIN_EMAIL='{{ chatwoot_admin_email }}' -e CHATWOOT_ADMIN_PASSWORD='{{ chatwoot_admin_password }}' -e CHATWOOT_WEBHOOK_SECRET='{{ chatwoot_webhook_secret }}' chatwoot-rails bundle exec rails runner /tmp/bootstrap.rb"
+  args:
+    executable: /bin/bash
+  no_log: true
+  register: chatwoot_bootstrap
+  changed_when: true

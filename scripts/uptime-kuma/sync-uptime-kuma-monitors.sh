@@ -87,6 +87,7 @@ add_http "Netbox (Public)" "https://netbox.cloudigan.net"
 add_http "n8n (Public)" "https://flows.cloudigan.net/healthz"
 add_http "Uptime Kuma (Public)" "https://uptime.cloudigan.net"
 add_http "ERPNext (Public)" "https://erp.cloudigan.net/login"
+add_http "Chatwoot (Public)" "https://chat.cloudigan.net/api"
 
 # --- internal HTTP checks ---
 add_http "NPM Admin (Internal)" "http://10.92.3.3:81"

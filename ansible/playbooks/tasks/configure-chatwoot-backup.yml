@@ -1,0 +1,74 @@
+---
+- name: List Proxmox backup jobs
+  ansible.builtin.shell: |
+    ssh -F {{ homelab_ssh_config }} prox "pvesh get /cluster/backup --output-format json" | python3 -c 'import sys; raw=sys.stdin.read(); print(raw[raw.find("["):])'
+  register: chatwoot_backup_jobs
+  changed_when: false
+
+- name: Detect an existing PBS job for CT{{ chatwoot_ctid }}
+  ansible.builtin.set_fact:
+    chatwoot_backup_exists: >-
+      {{
+        (chatwoot_backup_jobs.stdout | from_json)
+        | selectattr('vmid', 'defined')
+        | map(attribute='vmid')
+        | map('string')
+        | select('regex', '(^|,)' ~ (chatwoot_ctid | string) ~ '(,|$)')
+        | list | length > 0
+      }}
+
+- name: Create the daily PBS job
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - prox
+      - pvesh
+      - create
+      - /cluster/backup
+      - --vmid
+      - "{{ chatwoot_ctid }}"
+      - --storage
+      - "{{ chatwoot_backup_storage }}"
+      - --schedule
+      - "{{ chatwoot_backup_schedule }}"
+      - --mode
+      - snapshot
+      - --compress
+      - zstd
+      - --enabled
+      - "1"
+  when: not (chatwoot_backup_exists | bool)
+
+- name: Install the Postgres dump script on the Proxmox node
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} 'cat > /usr/local/bin/backup-chatwoot-postgres.sh && chmod 755 /usr/local/bin/backup-chatwoot-postgres.sh' <<'SCRIPT'
+    #!/bin/bash
+    # Daily logical dump of the Chatwoot Postgres database on CT{{ chatwoot_ctid }}.
+    set -euo pipefail
+    DEST=/mnt/pve/truenas-backups/database
+    STAMP=$(date +%Y%m%d-%H%M%S)
+    OUT="$DEST/chatwoot-$STAMP.sql.gz"
+    mkdir -p "$DEST"
+    pct exec {{ chatwoot_ctid }} -- docker exec chatwoot-postgres \
+      pg_dump -U postgres chatwoot | gzip > "$OUT"
+    find "$DEST" -name 'chatwoot-*.sql.gz' -mtime +14 -delete
+    echo "$(date -Is) $OUT" >> /var/log/chatwoot-backup.log
+    SCRIPT
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Schedule the Chatwoot dump at 1:30 AM
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} 'cat > /etc/cron.d/chatwoot-postgres-backup' <<'CRON'
+    # Daily Chatwoot Postgres dump, after the ERPNext job.
+    30 1 * * * root /usr/local/bin/backup-chatwoot-postgres.sh
+    CRON
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} 'chmod 644 /etc/cron.d/chatwoot-postgres-backup'
+  args:
+    executable: /bin/bash
+  changed_when: true

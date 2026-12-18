@@ -329,6 +329,13 @@ apps:
     uptime:
       - { name: "ERPNext (Public)", url: "https://erp.cloudigan.net" }
 
+  - id: chatwoot
+    tier: production
+    instances:
+      - { instance: chatwoot, ctid: 208, ip: 10.92.3.87 }
+    uptime:
+      - { name: "Chatwoot (Public)", url: "https://chat.cloudigan.net/api" }
+
   - id: omada
     tier: infrastructure
     instances:

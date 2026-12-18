@@ -1,0 +1,94 @@
+---
+- name: Install Docker in the LXC
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} "pct exec {{ chatwoot_ctid }} -- bash -c '
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq
+      apt-get install -y -qq ca-certificates curl openssl
+      if ! command -v docker >/dev/null; then
+        curl -fsSL https://get.docker.com | sh
+        systemctl enable --now docker
+      fi
+      mkdir -p /opt/chatwoot/postgres /opt/chatwoot/redis /opt/chatwoot/storage /opt/chatwoot/mail-relay
+    '"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Load Chatwoot secrets
+  ansible.builtin.include_vars: "{{ chatwoot_secrets_file }}"
+
+- name: Render compose and env locally
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - src: ../templates/chatwoot-compose.yml.j2
+      dest: /tmp/chatwoot-compose.yml
+    - src: ../templates/chatwoot.env.j2
+      dest: /tmp/chatwoot.env
+    - src: ../templates/chatwoot-mail-relay.env.j2
+      dest: /tmp/chatwoot-mail-relay.env
+  no_log: true
+
+- name: Copy compose and env into the LXC
+  ansible.builtin.shell: |
+    set -euo pipefail
+    scp -F {{ homelab_ssh_config }} /tmp/chatwoot-compose.yml /tmp/chatwoot.env /tmp/chatwoot-mail-relay.env {{ chatwoot_node }}:/tmp/
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} "pct push {{ chatwoot_ctid }} /tmp/chatwoot-compose.yml /opt/chatwoot/docker-compose.yml && pct push {{ chatwoot_ctid }} /tmp/chatwoot.env /opt/chatwoot/.env && pct push {{ chatwoot_ctid }} /tmp/chatwoot-mail-relay.env /opt/chatwoot/mail-relay.env && pct exec {{ chatwoot_ctid }} -- chmod 600 /opt/chatwoot/.env /opt/chatwoot/mail-relay.env && rm -f /tmp/chatwoot.env /tmp/chatwoot-compose.yml /tmp/chatwoot-mail-relay.env"
+    rm -f /tmp/chatwoot.env /tmp/chatwoot-compose.yml /tmp/chatwoot-mail-relay.env
+  args:
+    executable: /bin/bash
+  no_log: true
+
+- name: Copy the mail relay into the LXC
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} -i {{ lookup('env', 'HOME') }}/.ssh/homelab_root root@{{ chatwoot_ip }} 'mkdir -p /opt/chatwoot/mail-relay'
+    scp -F {{ homelab_ssh_config }} -i {{ lookup('env', 'HOME') }}/.ssh/homelab_root \
+      {{ playbook_dir }}/files/chatwoot-mail-relay/Dockerfile \
+      {{ playbook_dir }}/files/chatwoot-mail-relay/package.json \
+      {{ playbook_dir }}/files/chatwoot-mail-relay/server.js \
+      root@{{ chatwoot_ip }}:/opt/chatwoot/mail-relay/
+  args:
+    executable: /bin/bash
+
+- name: Prepare Chatwoot and start the stack
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} "pct exec {{ chatwoot_ctid }} -- bash -c '
+      set -euo pipefail
+      cd /opt/chatwoot
+      docker compose pull postgres redis rails sidekiq
+      docker compose build mail-relay
+      docker compose up -d postgres redis mail-relay
+      ready=0
+      for _ in \$(seq 1 40); do
+        if docker compose exec -T postgres pg_isready -U postgres -d chatwoot >/dev/null 2>&1; then
+          ready=1
+          break
+        fi
+        sleep 3
+      done
+      test \"\$ready\" = 1
+      if [ ! -f /opt/chatwoot/.prepared ]; then
+        docker compose run --rm rails bundle exec rails db:chatwoot_prepare
+        touch /opt/chatwoot/.prepared
+      fi
+      docker compose up -d
+    '"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Wait for Chatwoot HTTP
+  ansible.builtin.uri:
+    url: "http://{{ chatwoot_ip }}:{{ chatwoot_port }}/api"
+    status_code: [200, 301, 302]
+    follow_redirects: none
+  register: chatwoot_http
+  until: chatwoot_http.status in [200, 301, 302]
+  retries: 48
+  delay: 10

@@ -68,6 +68,8 @@ ops-sync/data/
 
 # Local install media and brand dumps (multi-GB ISOs / vendor packages)
 files/
+!ansible/playbooks/files/
+!ansible/playbooks/files/**
 *.iso
 *.mp4
 

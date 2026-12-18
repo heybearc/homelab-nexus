@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: "{{ chatwoot_postgres_image }}"
+    container_name: chatwoot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chatwoot
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "{{ chatwoot_postgres_password }}"
+    volumes:
+      - /opt/chatwoot/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chatwoot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: "{{ chatwoot_redis_image }}"
+    container_name: chatwoot-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "{{ chatwoot_redis_password }}"]
+    volumes:
+      - /opt/chatwoot/redis:/data
+
+  mail-relay:
+    build: /opt/chatwoot/mail-relay
+    image: chatwoot-mail-relay:local
+    container_name: chatwoot-mail-relay
+    restart: unless-stopped
+    env_file: /opt/chatwoot/mail-relay.env
+
+  rails:
+    image: "{{ chatwoot_image }}"
+    container_name: chatwoot-rails
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mail-relay:
+        condition: service_started
+    env_file: /opt/chatwoot/.env
+    environment:
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    ports:
+      - "{{ chatwoot_port }}:3000"
+    volumes:
+      - /opt/chatwoot/storage:/app/storage
+
+  sidekiq:
+    image: "{{ chatwoot_image }}"
+    container_name: chatwoot-sidekiq
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mail-relay:
+        condition: service_started
+    env_file: /opt/chatwoot/.env
+    environment:
+      NODE_ENV: production
+      RAILS_ENV: production
+      INSTALLATION_ENV: docker
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    volumes:
+      - /opt/chatwoot/storage:/app/storage

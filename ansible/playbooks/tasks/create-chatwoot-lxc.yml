@@ -1,0 +1,136 @@
+---
+- name: Download the Ubuntu 26.04 template when it is missing
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -o
+      - ConnectTimeout=20
+      - "{{ chatwoot_node }}"
+      - bash
+      - -c
+      - "test -f /var/lib/vz/template/cache/{{ chatwoot_template_file }} || pveam download local {{ chatwoot_template_file }}"
+  register: chatwoot_template_download
+  changed_when: "'downloading' in (chatwoot_template_download.stdout | lower) or '200 OK' in chatwoot_template_download.stderr"
+
+- name: Check if the Chatwoot CT already exists
+  ansible.builtin.command: >-
+    ssh -F {{ homelab_ssh_config }} -o ConnectTimeout=15 {{ chatwoot_node }}
+    test -f /etc/pve/lxc/{{ chatwoot_ctid }}.conf
+  register: chatwoot_ct_exists
+  failed_when: false
+  changed_when: false
+
+- name: Create the Chatwoot LXC
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -o
+      - ConnectTimeout=20
+      - "{{ chatwoot_node }}"
+      - pct
+      - create
+      - "{{ chatwoot_ctid }}"
+      - "{{ chatwoot_template }}"
+      - --hostname
+      - "{{ chatwoot_name }}"
+      - --memory
+      - "{{ chatwoot_memory }}"
+      - --cores
+      - "{{ chatwoot_cores }}"
+      - --net0
+      - "name=eth0,bridge={{ chatwoot_bridge }},ip={{ chatwoot_ip }}/{{ chatwoot_cidr }},gw={{ chatwoot_gateway }}"
+      - --nameserver
+      - "{{ chatwoot_nameserver }}"
+      - --searchdomain
+      - "{{ chatwoot_searchdomain }}"
+      - --storage
+      - "{{ chatwoot_storage }}"
+      - --rootfs
+      - "{{ chatwoot_storage }}:{{ chatwoot_disk }}"
+      - --unprivileged
+      - "1"
+      - --features
+      - nesting=1
+      - --onboot
+      - "1"
+      - --start
+      - "1"
+  register: chatwoot_pct_create
+  changed_when: chatwoot_pct_create.rc == 0
+  when: chatwoot_ct_exists.rc != 0
+
+- name: Wait until pct exec works
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ chatwoot_node }}"
+      - pct
+      - exec
+      - "{{ chatwoot_ctid }}"
+      - --
+      - hostname
+  register: chatwoot_pct_exec_wait
+  until: chatwoot_pct_exec_wait.rc == 0
+  retries: 36
+  delay: 5
+  changed_when: false
+
+- name: Install OpenSSH in the LXC
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ chatwoot_node }}"
+      - pct
+      - exec
+      - "{{ chatwoot_ctid }}"
+      - --
+      - bash
+      - -c
+      - export DEBIAN_FRONTEND=noninteractive; apt-get update -qq; apt-get install -y -qq openssh-server; systemctl enable --now ssh
+  changed_when: true
+
+- name: Install the homelab_root authorized key
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} "pct exec {{ chatwoot_ctid }} -- mkdir -p /root/.ssh && chmod 700 /root/.ssh"
+    scp -F {{ homelab_ssh_config }} {{ lookup('env', 'HOME') }}/.ssh/homelab_root.pub {{ chatwoot_node }}:/tmp/chatwoot-homelab_root.pub
+    ssh -F {{ homelab_ssh_config }} {{ chatwoot_node }} "pct push {{ chatwoot_ctid }} /tmp/chatwoot-homelab_root.pub /root/.ssh/authorized_keys && pct exec {{ chatwoot_ctid }} -- chmod 600 /root/.ssh/authorized_keys"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Drop a stale known_hosts entry for the Chatwoot IP
+  ansible.builtin.command:
+    argv: ["ssh-keygen", "-R", "{{ chatwoot_ip }}"]
+  changed_when: true
+  failed_when: false
+
+- name: Wait for SSH
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -i
+      - "{{ lookup('env', 'HOME') }}/.ssh/homelab_root"
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=5
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - "root@{{ chatwoot_ip }}"
+      - hostname
+  register: chatwoot_ssh_wait
+  until: chatwoot_ssh_wait.rc == 0
+  retries: 24
+  delay: 5
+  changed_when: false

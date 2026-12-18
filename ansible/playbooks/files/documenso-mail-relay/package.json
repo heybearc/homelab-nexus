@@ -1,0 +1,8 @@
+{
+  "name": "documenso-mail-relay",
+  "private": true,
+  "dependencies": {
+    "mailparser": "^3.7.4",
+    "smtp-server": "^3.13.6"
+  }
+}

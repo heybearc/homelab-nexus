@@ -11,6 +11,7 @@
 Singleton HA, Postgres dumps, WAL archive, and the backup lock wait were set on 2026-12-18. Confirm tonight's midnight backups. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **Chatwoot** — 2026-12-18. CT208 `10.92.3.87` prox2. `chatwoot/chatwoot:v4.21.0-ce` plus local pgvector Postgres and Redis. Public `https://chat.cloudigan.net/api` returned 200. Admin password and webhook secret stay in `ansible/secrets/chatwoot.env`. Zammad and the public site widget are unchanged.
 - ✅ **Singleton HA** — 2026-12-18. 27 guests are Proxmox HA resources. Jellyfin CT122 and Plex CT128 stay on prox1 (D-HOMELAB-032). Blue-green pairs, HAProxy, Postgres, and Vaultwarden stay out of HA.
 - ✅ **Postgres dumps and WAL** — 2026-12-18. All 17 application databases dumped to `truenas-backups/database/postgres`. A `semaphore` restore drill returned 52 tables. Slot `wal_archive` is receiving from CT151. Replica rebuild runs every 15 minutes if streaming stops. Failover alert watches the writable node and runs `/opt/watchdog/pg-failover.sh`.
 - ✅ **Backup lock wait** — 2026-12-18. CT172, CT194, and CT197 timed out at 180 minutes on 16–18 Dec. All 29 jobs now use `lockwait` 720. Tonight's midnight run is the proof.
@@ -57,7 +58,7 @@ Singleton HA, Postgres dumps, WAL archive, and the backup lock wait were set on 
 8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
-- **Chatwoot install** — 2026-12-18. Packet is `HANDOFF-CHATWOOT.md`. Install self-hosted Chatwoot Community Edition as one LXC at https://chat.cloudigan.net. Leave Zammad as the ticket desk. Do not start this while Fleet OS upgrade is the current task unless Cory asks.
+- **Chatwoot site widget** — later `cloudigan-www` session replaces `ZammadChatWidget`. Quote Builder webhook endpoint is a separate packet.
 
 ### Paused (unchanged)
 - **Cloudigan Vault MSP**

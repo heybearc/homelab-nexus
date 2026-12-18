@@ -2,7 +2,7 @@
 
 **Name:** Cloudigan Lab Management  
 **What it is:** The production list for apps that run on this homelab. An enrolled app is production. The agent owns the activities below for every enrolled app.  
-**Updated:** 2026-12-02  
+**Updated:** 2026-12-18  
 **Canonical:** Cloudy-Work `_cloudy-ops/policy/cloudigan-lab-management.md`. This file is the homelab copy. Keep the enrolled table and the status table the same in both.
 
 This is not a Leantime project. Client time for RL Hill Management stays on Leantime project 37, RLHill Work.
@@ -27,6 +27,7 @@ Leave off the plan: TIP Generator (CT190, CT191, Level B archive, offboard pendi
 | Documenso | CT205 | prox2 | Tuesday business group |
 | Leantime | CT206 | prox2 | Tuesday business group |
 | ERPNext | CT207 | prox2 | Tuesday business group |
+| Chatwoot | CT208 | prox2 | Tuesday business group |
 | HAProxy | CT136 / CT139 | prox3 / prox1 | Friday ring 2 |
 | Postgres primary | CT131 | prox2 | Monday 21:00 |
 | Postgres replica | CT151 | prox3 | Friday ring 2 |
@@ -59,6 +60,7 @@ cd ansible && ansible-playbook playbooks/enroll-production.yml \
 | Documenso (`documenso`) | CT205 `10.92.3.5` prox2 | none | https://sign.cloudigan.net | 2026-12-01 |
 | Leantime (`leantime`) | CT206 `10.92.3.84` prox2 | none | https://work.cloudigan.net | 2026-12-01 |
 | ERPNext (`erpnext`) | CT207 `10.92.3.86` prox2 | none | https://erp.cloudigan.net | 2026-12-02 |
+| Chatwoot (`chatwoot`) | CT208 `10.92.3.87` prox2 | none | https://chat.cloudigan.net | 2026-12-18 |
 
 Documenso listens on port 3000. Database `documenso` is on the Postgres VIP. Vars file `ansible/group_vars/documenso_deploy.yml` still says node prox1. The running container is on prox2. Leantime listens on port 8080 and uses MySQL inside CT206, not the shared Postgres VIP. Image pin `leantime/leantime:3.17.0`. Vars file `ansible/group_vars/leantime_deploy.yml`.
 
@@ -141,6 +143,23 @@ Single guest. `enroll-production.yml` does not apply. MariaDB stays inside CT207
 | 5 Boot | Done. `onboot=1`. Root disk is `truenas-zvol`, 48G. |
 | 6 Metrics | `node_exporter` and Promtail are active. Registry target `10.92.3.86:9100` was synced to CT150. |
 | 7 Uptime | Kuma monitor `ERPNext (Public)` for `https://erp.cloudigan.net/login`. |
+| 8 Patch ring | Tuesday business group, including `/usr/local/sbin/patch-cadence.sh` on prox1. |
+| 9 Alerts | Host metrics and the public URL use the existing critical and warning routes. |
+| 10 Release path | Not a blue-green app. |
+
+## Chatwoot status (2026-12-18)
+
+Single guest. `enroll-production.yml` does not apply. Postgres and Redis stay inside CT208. They do not use the Postgres VIP or Redis CT192.
+
+| Item | State |
+|---|---|
+| 1 Identity | Done. APP-MAP section `Chatwoot (CT208 @ 10.92.3.87)`. |
+| 2 Edge | Done. Public `https://chat.cloudigan.net/api` returned 200. NPM proxies to `10.92.3.87:3000` with WebSocket upgrade and `underscores_in_headers`. Technitium A is `10.92.3.3`. Public alias is a CNAME to `cloudigan.net`. No HAProxy pair. |
+| 3 Data | `pgvector/pgvector:pg16` and Redis run in CT208. Image `chatwoot/chatwoot:v4.21.0-ce`. Passwords stay in `ansible/secrets/chatwoot.env`. |
+| 4 Guest backup | Daily PBS job. First `vzdump 208` finished successfully at 2026-12-18 16:54:49. A Postgres dump is scheduled at 1:30 on prox2. |
+| 5 Boot | Done. `onboot=1`. Root disk is `truenas-zvol`, 48G. HA resource `ct:208`. |
+| 6 Metrics | `node_exporter` and Promtail installed. Registry target `10.92.3.87:9100`. |
+| 7 Uptime | Kuma monitor `Chatwoot (Public)` for `https://chat.cloudigan.net/api`. |
 | 8 Patch ring | Tuesday business group, including `/usr/local/sbin/patch-cadence.sh` on prox1. |
 | 9 Alerts | Host metrics and the public URL use the existing critical and warning routes. |
 | 10 Release path | Not a blue-green app. |
