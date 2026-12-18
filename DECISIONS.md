@@ -266,6 +266,12 @@
 **Decision:** Zammad fetches and sends as `help@cloudigan.com`. `support@cloudigan.com` stays the 8x8 admin mailbox.
 **Consequences:** Cloudigan Mail default Reply-To, Chapter Hub reply-to, and Cloudigan API support mail use `help@`. Shipped 2026-12-17: mail v1.0.3, API v1.3.5, Chapter Hub v0.29.5.
 
+## D-HOMELAB-032: Single containers use Proxmox HA; GPU guests stay on prox1
+**Date:** 2026-12-18
+**Context:** Only Jellyfin was an HA resource. The other single containers stayed on one host after a failure. Jellyfin and Plex need the RTX 2080 SUPER on prox1.
+**Decision:** Movable single containers are Proxmox HA resources and may restart on another node. Jellyfin CT122 and Plex CT128 stay pinned to prox1. Blue-green pairs, HAProxy, Postgres, and Vaultwarden stay out of HA.
+**Consequences:** 27 guests are HA resources. Corosync is still one link on the management network.
+
 ## D-HOMELAB-002: TIP Generator Template Management Approach
 **Date:** 2026-04-17
 **Context:** Word template needs to be reusable across projects with style preservation

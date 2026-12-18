@@ -19,6 +19,7 @@
 - [x] Read patch logs through 2026-11-09. Saturday 2026-11-07 promoted CT131. CT151 was rebuilt as the replica.
 - [x] CT151 datadir was empty on 2026-11-26. Rebuilt again from CT131. Streaming. Stay on PostgreSQL 17.12 (D-HOMELAB-024).
 - [x] CT131 datadir was empty on 2026-12-18. Rebuilt from CT151. Streaming on slot `replica_131`. VIP stayed on CT151.
+- [x] Single-container HA, Postgres dumps, WAL archive, and backup `lockwait` 720 (2026-12-18). Midnight backup proof is still open.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -61,7 +62,7 @@ Security: gateway and switch passwords remain in git history; expired NPM cert #
 
 Efficiency: prox1 guest VLAN 923 still shares `ens3f0` with storage; `hdd-pool` degraded on disk `ZAD8KXQN` (6.00 TB); TrueNAS media-pool is interim. Host mail queues are still draining after the 2026-12-18 relay cutover.
 
-Functionality: access points are on CT142 site Home Network, not yet in Cloudigan Lab; SG3428XMP never appears for adoption; Intro Skipper analysis not confirmed; joel-win11 has no OS; Scrypted disconnects under load. Keep empty `vmbr0925`. SX3016F stays on the controller.
+Functionality: SG3428XMP never appears for adoption; Intro Skipper analysis not confirmed; joel-win11 has no OS; Scrypted disconnects under load; `n8n.cloudigan.net` points at the container and HTTPS on 443 fails. Keep empty `vmbr0925`. SX3016F stays on the controller. Corosync is still one link.
 
 ## Update train
 
@@ -79,3 +80,5 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 - **NPM cert #30 expired** — tautulli NXDOMAIN
 - **Intro Skipper** — plugin loaded; analysis completion not confirmed
 - **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030, 2026-12-06). The unit is enabled on the host. The playbook is still local.
+- **Midnight backups** — 2026-12-18. `lockwait` is 720. Confirm CT172, CT194, and CT197 after the next midnight run.
+- **Corosync is one link** — membership still uses the management network only.

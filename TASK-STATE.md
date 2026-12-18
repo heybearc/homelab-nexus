@@ -8,9 +8,12 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Postgres pair, host mail relay, CT150 disk, and the stale PBS copies were repaired on 2026-12-18. Fleet OS upgrade is still open.
+Singleton HA, Postgres dumps, WAL archive, and the backup lock wait were set on 2026-12-18. Confirm tonight's midnight backups. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **Singleton HA** — 2026-12-18. 27 guests are Proxmox HA resources. Jellyfin CT122 and Plex CT128 stay on prox1 (D-HOMELAB-032). Blue-green pairs, HAProxy, Postgres, and Vaultwarden stay out of HA.
+- ✅ **Postgres dumps and WAL** — 2026-12-18. All 17 application databases dumped to `truenas-backups/database/postgres`. A `semaphore` restore drill returned 52 tables. Slot `wal_archive` is receiving from CT151. Replica rebuild runs every 15 minutes if streaming stops. Failover alert watches the writable node and runs `/opt/watchdog/pg-failover.sh`.
+- ✅ **Backup lock wait** — 2026-12-18. CT172, CT194, and CT197 timed out at 180 minutes on 16–18 Dec. All 29 jobs now use `lockwait` 720. Tonight's midnight run is the proof.
 - ✅ **Postgres replica restored** — 2026-12-18. CT151 is the writable primary and holds VIP `10.92.3.23`. CT131 had been down since 2026-12-07. CT131 was rebuilt from CT151 on slot `replica_131` and is streaming. Failover script on CT150 now follows whichever node is primary. CT150 can SSH to both database guests. A dry run did not promote.
 - ✅ **Host mail relay** — 2026-12-18. prox1, prox2, and prox3 Postfix use `[127.0.0.1]:2525` into Cloudigan Mail. New mail is accepted. The old queue is still deferred after Graph returned 429 on the bulk flush.
 - ✅ **CT150 disk** — 2026-12-18. Root grew from 64G to 96G. Usage fell from 93% to 62%. Disk alerts cleared.
@@ -73,6 +76,10 @@ Postgres pair, host mail relay, CT150 disk, and the stale PBS copies were repair
 - **Postgres primary is CT151** — 2026-12-18. CT131 is the streaming replica (`pg_is_in_recovery=t`, slot `replica_131`, no VIP). Cluster is 17.12. Do not upgrade to 19. CT151 replicator HBA lines are still `md5`. App logins are still `md5`. `PostgresTooManyConnections` was firing at 83 of about 100. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed. Ops Hub still has a Kimai timer button.
 - **Host mail backlog** — 2026-12-18. prox1 still had about 629 deferred messages after Graph 429. New mail sends. Postfix retries slowly (`smtp_destination_rate_delay=2s`).
 - **prox1 hdd-pool degraded** — 2026-12-18. Disk `ST6000VN0033-2EE110` serial `ZAD8KXQN` is faulted. Capacity 6.00 TB. RAIDZ1 has no remaining redundancy. No known data errors.
+- **Midnight backups not yet proven** — 2026-12-18. `lockwait` is 720 minutes. The bundled prox1 jobs still serialize on `/var/run/vzdump.lock`. Confirm CT172, CT194, and CT197 after the next midnight run.
+- **Corosync is one link** — 2026-12-18. Membership still uses `10.92.0.5`, `.6`, and `.7` only.
+- **n8n HTTPS name** — 2026-12-18. `n8n.cloudigan.net` resolves to `10.92.3.79`. The container answers on 5678 and is not listening on 443.
+- **Postgres HA scripts are live only** — 2026-12-18. Dump, replica rebuild, WAL receive, restore drill, alert rule, and failover webhook are on prox1 and CT150. Repo copies are not committed.
 - **No LXC live migration** — `pct migrate --online` still dies on pve-container 6.1.14 and 6.1.18 ("lxc live migration is currently not implemented"). Host patching uses `--restart` for containers and `qm migrate --online` for VMs. Guests without `onboot=1` stay stopped after the host `startall`.
 - **prox1 storage VLAN is up** — `10.92.2.5` on `vmbr0922`. `ens3f0` still carries guest VLAN 923 as well as storage VLAN 922.
 - **prox2 guest trunk is on `enp4s0f1`** — `vmbr0923/924/925` left 1G `eno1`. `vmbr0925` has no guests; its bridge MTU is pinned to 1500.
@@ -92,7 +99,7 @@ Postgres pair, host mail relay, CT150 disk, and the stale PBS copies were repair
 
 ## Uncommitted work
 
-- 2026-12-18 `scripts/ops/pg-failover.sh`, `scripts/monitoring/alertmanager-email-relay.js`, and the password removals in `documentation/SWITCH-SSH-KEY-SETUP.md` and `documentation/NETWORK-MONITORING-SETUP.md` are local. Host mail-relay units and the CT150 disk resize are live only.
+- 2026-12-18 `scripts/ops/pg-failover.sh`, `scripts/ops/backup-postgres.sh`, `scripts/ops/pg-ensure-replica.sh`, `scripts/ops/pg-wal-archive.sh`, `scripts/ops/pg-restore-drill.sh`, `scripts/ops/pg-repl-pass.py`, `scripts/ops/postgresql-failover-webhook.py`, `scripts/ops/postgresql-ha.yml`, `scripts/monitoring/alertmanager-email-relay.js`, and the password removals in `documentation/SWITCH-SSH-KEY-SETUP.md` and `documentation/NETWORK-MONITORING-SETUP.md` are local. Host mail-relay units and the CT150 disk resize are live only.
 - 2026-12-16 CT150 Postfix `relayhost` and CT186 `/opt/zammad/.env` are live only. They are not in this repo.
 - 2026-12-08 RLH offboard left code and maps uncommitted: `monitoring/apps-registry.yaml`, `scripts/ops/patch-cadence.sh`, `scripts/uptime-kuma/sync-uptime-kuma-monitors.sh`, `documentation/CLOUDIGAN-LAB-MANAGEMENT.md`, and the Cloudy-Work blue-green server. Restart that MCP after the server change is committed.
 - 2026-12-06 Leantime brand files and `ansible/playbooks/configure-prox1-nvidia-uvm.yml` are local. The unit is already enabled on prox1. This checkpoint commits context files only.
@@ -107,7 +114,7 @@ Postgres pair, host mail relay, CT150 disk, and the stale PBS copies were repair
 # Ops Hub Kimai timer still calls the removed app
 ```
 
-**Next action:** Replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Commit the failover script, mail-relay recipient fix, and password-doc cleanup on a separate pass. Leave the SG3428XMP unadopted.
+**Next action:** After midnight, confirm CT172, CT194, and CT197 backed up. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Leave the SG3428XMP unadopted.
 
 ---
 
