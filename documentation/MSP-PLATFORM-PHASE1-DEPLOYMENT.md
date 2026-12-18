@@ -395,7 +395,7 @@ Scopes: openid, profile, email
    - Docker Compose deployment
    - External PostgreSQL (CT131: zammad_tickets)
    - Microsoft 365 OIDC SSO configured
-   - M365 Graph API email integration (support@cloudigan.com)
+   - M365 Graph API email integration (help@cloudigan.com)
    - Email ticket creation working
    - Ready for customer support workflow
 7. Configure PostgreSQL HA/Failover - Planned

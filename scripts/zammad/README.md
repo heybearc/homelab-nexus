@@ -3,7 +3,7 @@
 **Container:** CT186 @ 10.92.3.77  
 **Domain:** https://support.cloudigan.net  
 **Database:** External PostgreSQL (CT131: zammad_tickets)  
-**Email:** support@cloudigan.com (Microsoft Graph API)
+**Email:** help@cloudigan.com (Microsoft Graph API)
 
 ---
 
@@ -17,7 +17,7 @@
 
 ### Customers
 - **Method:** Email-based (no login required)
-- **Access:** Email support@cloudigan.com to create tickets
+- **Access:** Email help@cloudigan.com to create tickets
 - **Portal:** Optional customer portal with separate authentication
 
 ---
@@ -40,14 +40,14 @@ curl -H "Authorization: Token ${ZAMMAD_API_TOKEN}" \
 ## Email Configuration
 
 ### Inbound Email (Microsoft Graph API)
-- **Mailbox:** support@cloudigan.com (shared mailbox)
+- **Mailbox:** help@cloudigan.com (shared mailbox)
 - **Method:** Microsoft Graph API
 - **Folder:** Inbox
 - **Frequency:** Checks every 30 seconds
 - **Behavior:** Creates ticket automatically from emails
 
 ### Outbound Email (Microsoft Graph API)
-- **From:** Cloudigan Support <support@cloudigan.com>
+- **From:** Cloudigan Support <help@cloudigan.com>
 - **Method:** Microsoft Graph API
 - **Signatures:** Configured (see below)
 
