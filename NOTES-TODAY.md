@@ -23,6 +23,8 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 - Slot `wal_archive` is receiving WAL from CT151. Replica rebuild runs every 15 minutes if streaming stops.
 - 27 guests are Proxmox HA resources. Jellyfin and Plex stay on prox1 (D-HOMELAB-032).
 - n8n URL is `https://flows.cloudigan.net`. Removed lab A record `n8n.cloudigan.net` from Technitium and dc-01.
+- Chatwoot CT208 HA comment is `singleton HA`. PBS job lockwait is 720. First Postgres dump is `chatwoot-20261218-172340.sql.gz`.
+- Chatwoot CE login methods are email and google_oauth. Microsoft SAML needs Enterprise. Admin sign-in as `cory@cloudigan.com` succeeded.
 
 ### Decisions to Promote
 - D-HOMELAB-032 recorded: single containers use Proxmox HA; GPU guests stay on prox1.

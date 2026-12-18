@@ -39,7 +39,19 @@
       - zstd
       - --enabled
       - "1"
+      - --lockwait
+      - "720"
   when: not (chatwoot_backup_exists | bool)
+
+- name: Set lockwait 720 on the Chatwoot PBS job
+  ansible.builtin.shell: |
+    set -euo pipefail
+    job_id="$(ssh -F {{ homelab_ssh_config }} prox "pvesh get /cluster/backup --output-format json" | python3 -c 'import json,sys; raw=sys.stdin.read(); jobs=json.loads(raw[raw.find("["):]);
+print(next(j["id"] for j in jobs if str(j.get("vmid",""))=="{{ chatwoot_ctid }}"))')"
+    ssh -F {{ homelab_ssh_config }} prox "pvesh set /cluster/backup/${job_id} --lockwait 720"
+  args:
+    executable: /bin/bash
+  changed_when: true
 
 - name: Install the Postgres dump script on the Proxmox node
   ansible.builtin.shell: |

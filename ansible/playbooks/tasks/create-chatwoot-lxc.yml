@@ -134,3 +134,12 @@
   retries: 24
   delay: 5
   changed_when: false
+
+- name: Keep Chatwoot in Proxmox HA
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} prox "ha-manager status | grep -q 'service ct:{{ chatwoot_ctid }} ' || ha-manager add ct:{{ chatwoot_ctid }} --state started --comment 'singleton HA'"
+    ssh -F {{ homelab_ssh_config }} prox "ha-manager set ct:{{ chatwoot_ctid }} --state started --comment 'singleton HA'"
+  args:
+    executable: /bin/bash
+  changed_when: true

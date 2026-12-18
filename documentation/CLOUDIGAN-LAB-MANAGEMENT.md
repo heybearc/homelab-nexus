@@ -155,11 +155,11 @@ Single guest. `enroll-production.yml` does not apply. Postgres and Redis stay in
 |---|---|
 | 1 Identity | Done. APP-MAP section `Chatwoot (CT208 @ 10.92.3.87)`. |
 | 2 Edge | Done. Public `https://chat.cloudigan.net/api` returned 200. NPM proxies to `10.92.3.87:3000` with WebSocket upgrade and `underscores_in_headers`. Technitium A is `10.92.3.3`. Public alias is a CNAME to `cloudigan.net`. No HAProxy pair. |
-| 3 Data | `pgvector/pgvector:pg16` and Redis run in CT208. Image `chatwoot/chatwoot:v4.21.0-ce`. Passwords stay in `ansible/secrets/chatwoot.env`. |
-| 4 Guest backup | Daily PBS job. First `vzdump 208` finished successfully at 2026-12-18 16:54:49. A Postgres dump is scheduled at 1:30 on prox2. |
-| 5 Boot | Done. `onboot=1`. Root disk is `truenas-zvol`, 48G. HA resource `ct:208`. |
-| 6 Metrics | `node_exporter` and Promtail installed. Registry target `10.92.3.87:9100`. |
-| 7 Uptime | Kuma monitor `Chatwoot (Public)` for `https://chat.cloudigan.net/api`. |
+| 3 Data | `pgvector/pgvector:pg16` and Redis run in CT208. Image `chatwoot/chatwoot:v4.21.0-ce`. Passwords stay in `ansible/secrets/chatwoot.env`. Admin login is email and password. Community Edition login methods are `email` and `google_oauth`. Microsoft SAML is Enterprise only. |
+| 4 Guest backup | Daily PBS job `e64fcb55-34e7-4cc4-b722-85d56201529e` with `lockwait` 720. PBS snapshot `pbs:backup/ct/208/2026-12-18T21:48:51Z`. First Postgres dump `chatwoot-20261218-172340.sql.gz` has 117 tables. Nightly dump stays at 1:30 on prox2. |
+| 5 Boot | Done. `onboot=1`. Root disk is `truenas-zvol`, 48G. HA resource `ct:208` comment `singleton HA`, started on prox2. |
+| 6 Metrics | Prometheus job `node_chatwoot` scrapes `10.92.3.87:9100` and is up. |
+| 7 Uptime | Kuma monitor `Chatwoot (Public)` id 85 for `https://chat.cloudigan.net/api` last heartbeat 200. |
 | 8 Patch ring | Tuesday business group, including `/usr/local/sbin/patch-cadence.sh` on prox1. |
 | 9 Alerts | Host metrics and the public URL use the existing critical and warning routes. |
 | 10 Release path | Not a blue-green app. |
