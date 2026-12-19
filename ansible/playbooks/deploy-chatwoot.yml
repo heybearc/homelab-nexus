@@ -45,6 +45,9 @@
     - name: Create the account, inbox, and webhook
       ansible.builtin.include_tasks: tasks/configure-chatwoot-app.yml
 
+    - name: Apply Cloudigan branding
+      ansible.builtin.include_tasks: tasks/configure-chatwoot-brand.yml
+
     - name: Schedule backups
       ansible.builtin.include_tasks: tasks/configure-chatwoot-backup.yml
 

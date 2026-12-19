@@ -1,0 +1,66 @@
+<style>
+  :root {
+    --blue-1: 252 254 255;
+    --blue-2: 232 245 255;
+    --blue-3: 214 236 252;
+    --blue-4: 186 220 248;
+    --blue-5: 148 198 240;
+    --blue-6: 96 168 224;
+    --blue-7: 58 140 206;
+    --blue-8: 43 160 255;
+    --blue-9: 29 107 170;
+    --blue-10: 22 78 125;
+    --blue-11: 16 62 99;
+    --blue-12: 16 62 99;
+    --text-blue: 16 62 99;
+    --border-blue-strong: 16 62 99;
+    --solid-blue: 232 245 255;
+    --solid-blue-2: 252 254 255;
+  }
+
+  .dark {
+    --blue-8: 43 160 255;
+    --blue-9: 43 160 255;
+    --blue-10: 29 107 170;
+    --blue-11: 126 196 255;
+    --blue-12: 214 236 252;
+    --text-blue: 214 236 252;
+  }
+
+  .bg-n-brand,
+  .\!bg-n-brand {
+    background-color: #1d6baa !important;
+  }
+
+  .text-n-brand,
+  .text-link,
+  .hover\:text-n-brand:hover {
+    color: #1d6baa !important;
+  }
+
+  .border-n-brand,
+  .outline-n-brand,
+  .focus\:outline-n-brand:focus {
+    border-color: #1d6baa !important;
+    outline-color: #1d6baa !important;
+  }
+
+  img[src*="/cloudigan/logo"] {
+    height: 48px !important;
+    max-height: 48px !important;
+    width: auto !important;
+    object-fit: contain;
+  }
+</style>
+<script>
+  (function () {
+    var title = "Cloudigan";
+    if (document.title.indexOf("Chatwoot") !== -1) {
+      document.title = document.title.replace(/Chatwoot/g, title);
+    }
+    var theme = document.querySelector('meta[name="theme-color"]');
+    if (theme) theme.setAttribute("content", "#103e63");
+    var tile = document.querySelector('meta[name="msapplication-TileColor"]');
+    if (tile) tile.setAttribute("content", "#103e63");
+  })();
+</script>

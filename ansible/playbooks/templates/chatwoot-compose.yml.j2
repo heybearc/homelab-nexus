@@ -52,6 +52,22 @@ services:
       - "{{ chatwoot_port }}:3000"
     volumes:
       - /opt/chatwoot/storage:/app/storage
+      - /opt/chatwoot/brand:/app/public/cloudigan:ro
+      - /opt/chatwoot/brand/favicon-16x16.png:/app/public/favicon-16x16.png:ro
+      - /opt/chatwoot/brand/favicon-32x32.png:/app/public/favicon-32x32.png:ro
+      - /opt/chatwoot/brand/favicon-96x96.png:/app/public/favicon-96x96.png:ro
+      - /opt/chatwoot/brand/apple-icon-57x57.png:/app/public/apple-icon-57x57.png:ro
+      - /opt/chatwoot/brand/apple-icon-60x60.png:/app/public/apple-icon-60x60.png:ro
+      - /opt/chatwoot/brand/apple-icon-72x72.png:/app/public/apple-icon-72x72.png:ro
+      - /opt/chatwoot/brand/apple-icon-76x76.png:/app/public/apple-icon-76x76.png:ro
+      - /opt/chatwoot/brand/apple-icon-114x114.png:/app/public/apple-icon-114x114.png:ro
+      - /opt/chatwoot/brand/apple-icon-120x120.png:/app/public/apple-icon-120x120.png:ro
+      - /opt/chatwoot/brand/apple-icon-144x144.png:/app/public/apple-icon-144x144.png:ro
+      - /opt/chatwoot/brand/apple-icon-152x152.png:/app/public/apple-icon-152x152.png:ro
+      - /opt/chatwoot/brand/apple-icon-180x180.png:/app/public/apple-icon-180x180.png:ro
+      - /opt/chatwoot/brand/android-icon-192x192.png:/app/public/android-icon-192x192.png:ro
+      - /opt/chatwoot/brand/ms-icon-144x144.png:/app/public/ms-icon-144x144.png:ro
+      - /opt/chatwoot/brand/manifest.json:/app/public/manifest.json:ro
 
   sidekiq:
     image: "{{ chatwoot_image }}"

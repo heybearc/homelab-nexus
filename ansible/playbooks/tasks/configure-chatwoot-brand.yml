@@ -1,0 +1,9 @@
+- name: Apply Cloudigan branding in Chatwoot
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} -i {{ lookup('env', 'HOME') }}/.ssh/homelab_root root@{{ chatwoot_ip }} \
+      "docker cp /opt/chatwoot/brand/apply.rb chatwoot-rails:/tmp/cloudigan-brand.rb && docker exec -e CLOUDIGAN_BRAND_ROOT=/app/public/cloudigan -e CLOUDIGAN_BRAND_URL=https://{{ chatwoot_domain }}/cloudigan chatwoot-rails bundle exec rails runner /tmp/cloudigan-brand.rb"
+  args:
+    executable: /bin/bash
+  register: chatwoot_brand
+  changed_when: true

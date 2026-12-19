@@ -32,15 +32,16 @@
       widget = Channel::WebWidget.create!(
         account: account,
         website_url: "https://www.cloudigan.com",
-        widget_color: "#1f93ff",
-        welcome_title: "Cloudigan",
+        widget_color: "#103e63",
+        welcome_title: "Cloudigan IT",
         welcome_tagline: "Leave a message and we will reply.",
         allowed_domains: "www.cloudigan.com,cloudigan.com,cloudigan.vercel.app,localhost"
       )
     else
       widget.update!(
         allowed_domains: "www.cloudigan.com,cloudigan.com,cloudigan.vercel.app,localhost",
-        welcome_title: "Cloudigan",
+        widget_color: "#103e63",
+        welcome_title: "Cloudigan IT",
         welcome_tagline: "Leave a message and we will reply."
       )
     end
