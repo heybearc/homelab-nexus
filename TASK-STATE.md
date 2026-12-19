@@ -11,6 +11,7 @@
 Confirm last night's midnight backups. Then replace the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **Chatwoot Cloudigan brand** — 2026-12-19. `https://chat.cloudigan.net/app/login` shows the Cloudigan logo, **Login to Cloudigan**, navy `#103e63`, and blue-deep `#1d6baa`. Favicon, manifest, and widget title **Cloudigan IT** match. Playbook copies `ansible/chatwoot-brand/` and reapplies installation config. Shipped `1f116fa`. The widget still shows Chatwoot’s Powered by line; removing it is a paid Chatwoot feature.
 - ✅ **Chatwoot HA and login** — 2026-12-18. CT208 is HA resource `ct:208` with comment `singleton HA`. PBS job lockwait is 720. First Postgres dump is `chatwoot-20261218-172340.sql.gz`. Community Edition login is email or Google; Microsoft SAML needs Enterprise. Admin sign-in as `cory@cloudigan.com` succeeded. `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` lets webhooks reach `quotes.cloudigan.net` at `10.92.3.3`. Shipped `ee5cf6c` and `b39410c`.
 - ✅ **Chatwoot** — 2026-12-18. CT208 `10.92.3.87` prox2. `chatwoot/chatwoot:v4.21.0-ce` plus local pgvector Postgres and Redis. Public `https://chat.cloudigan.net/api` returned 200. Admin password and webhook secret stay in `ansible/secrets/chatwoot.env`. Zammad and the public site widget are unchanged.
 - ✅ **Singleton HA** — 2026-12-18. 27 guests are Proxmox HA resources. Jellyfin CT122 and Plex CT128 stay on prox1 (D-HOMELAB-032). Blue-green pairs, HAProxy, Postgres, and Vaultwarden stay out of HA.

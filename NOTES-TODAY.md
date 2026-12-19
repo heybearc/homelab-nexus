@@ -13,6 +13,9 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 - Chatwoot Community Edition login is email or Google. Microsoft SAML needs Enterprise. Admin sign-in as `cory@cloudigan.com` succeeded.
 - Chatwoot sets `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` so webhooks can reach `quotes.cloudigan.net` at NPM `10.92.3.3`.
 - Quote Builder webhook work stays on the `cloudigan-quote-builder` handoff. Public site chat stays on the Zammad widget.
+- Chatwoot at https://chat.cloudigan.net now uses Cloudigan branding: logo, Login to Cloudigan, navy `#103e63`, blue-deep `#1d6baa`, favicon, and widget title Cloudigan IT.
+- Brand files live in `ansible/chatwoot-brand/`. The Chatwoot playbook copies them onto CT208 and reapplies installation config. Shipped `1f116fa`.
+- Chatwoot Community Edition still shows the Powered by Chatwoot widget line. Removing it needs a paid plan.
 
 ### Decisions to Promote
 - 
