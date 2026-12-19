@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 
 ---
 
@@ -8,9 +8,10 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Chatwoot CT208 is enrolled at https://chat.cloudigan.net. Confirm tonight's midnight backups. Fleet OS upgrade is still open.
+Confirm last night's midnight backups. Then replace the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **Chatwoot HA and login** — 2026-12-18. CT208 is HA resource `ct:208` with comment `singleton HA`. PBS job lockwait is 720. First Postgres dump is `chatwoot-20261218-172340.sql.gz`. Community Edition login is email or Google; Microsoft SAML needs Enterprise. Admin sign-in as `cory@cloudigan.com` succeeded. `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` lets webhooks reach `quotes.cloudigan.net` at `10.92.3.3`. Shipped `ee5cf6c` and `b39410c`.
 - ✅ **Chatwoot** — 2026-12-18. CT208 `10.92.3.87` prox2. `chatwoot/chatwoot:v4.21.0-ce` plus local pgvector Postgres and Redis. Public `https://chat.cloudigan.net/api` returned 200. Admin password and webhook secret stay in `ansible/secrets/chatwoot.env`. Zammad and the public site widget are unchanged.
 - ✅ **Singleton HA** — 2026-12-18. 27 guests are Proxmox HA resources. Jellyfin CT122 and Plex CT128 stay on prox1 (D-HOMELAB-032). Blue-green pairs, HAProxy, Postgres, and Vaultwarden stay out of HA.
 - ✅ **Postgres dumps and WAL** — 2026-12-18. All 17 application databases dumped to `truenas-backups/database/postgres`. A `semaphore` restore drill returned 52 tables. Slot `wal_archive` is receiving from CT151. Replica rebuild runs every 15 minutes if streaming stops. Failover alert watches the writable node and runs `/opt/watchdog/pg-failover.sh`.
@@ -112,7 +113,7 @@ Chatwoot CT208 is enrolled at https://chat.cloudigan.net. Confirm tonight's midn
 # Ops Hub Kimai timer still calls the removed app
 ```
 
-**Next action:** After midnight, confirm CT172, CT194, and CT197 backed up. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Leave the SG3428XMP unadopted.
+**Next action:** Confirm CT172, CT194, and CT197 backed up after last night's midnight run. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Leave the SG3428XMP unadopted.
 
 ---
 

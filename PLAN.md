@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -40,7 +40,7 @@
 - [ ] **Rotate the ER7206 and switch passwords.** The current docs no longer contain them. Git history still does.
 - [ ] **PBS and snapshot-capable container disks** — VM105–108 and CT151 are on `truenas-zvol`. CT203 and CT204 were destroyed with RLH University on 2026-12-08. NFS `truenas-proxmox` still has the PBS cloud-init image and unused `151-pre-debian12`. Backup jobs target PBS. Do not remove either export yet. D-HOMELAB-027.
 - [x] **Documenso** — CT205 https://sign.cloudigan.net (2026-11-18). Confirmation mail is accepted by Graph and not yet seen in the mailbox.
-- [x] **Chatwoot** — CT208 https://chat.cloudigan.net (2026-12-18). Single guest. Zammad stays the ticket desk. Public site widget is unchanged.
+- [x] **Chatwoot** — CT208 https://chat.cloudigan.net (2026-12-18). Single guest in Proxmox HA. Community Edition login is email or Google. Zammad stays the ticket desk. Public site widget is unchanged.
 
 ### Medium Priority
 - [x] **Postgres primary placement** — 2026-12-18 CT151 is the primary on prox3 and CT131 is the streaming replica on prox2. Do not reboot CT151 outside the Monday procedure.
