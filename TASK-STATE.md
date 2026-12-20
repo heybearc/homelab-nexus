@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 ---
 
@@ -8,9 +8,11 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Confirm last night's midnight backups. Then replace the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
+Finish the 2026-12-20 backup run. Then replace the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **Alert mail and Jellyfin self-heal** — 2026-12-19. Host root mail and Alertmanager now deliver to `notifications@cloudigan.com`. Relays use the SMTP envelope recipient. Jellyfin CT122 is running after `nvidia-modprobe -u`; public health returned 200. Watchdog on CT150 now uses the prox2 API at `10.92.0.6` (D-HOMELAB-033, D-HOMELAB-035).
+- ✅ **Backup catch-up after Saturday reboot** — 2026-12-19. Saturday patch rebooted prox1 at 02:10 while vzdump was still running. Catch-up PBS snapshots finished for CT139, CT150, CT153, CT172, CT182, CT186, CT187, CT194, CT197, and CT201. Host patch now waits for `/usr/bin/vzdump` (D-HOMELAB-034).
 - ✅ **Chatwoot Cloudigan brand** — 2026-12-19. `https://chat.cloudigan.net/app/login` shows the Cloudigan logo, **Login to Cloudigan**, navy `#103e63`, and blue-deep `#1d6baa`. Favicon, manifest, and widget title **Cloudigan IT** match. Playbook copies `ansible/chatwoot-brand/` and reapplies installation config. Shipped `1f116fa`. The widget still shows Chatwoot’s Powered by line; removing it is a paid Chatwoot feature.
 - ✅ **Chatwoot HA and login** — 2026-12-18. CT208 is HA resource `ct:208` with comment `singleton HA`. PBS job lockwait is 720. First Postgres dump is `chatwoot-20261218-172340.sql.gz`. Community Edition login is email or Google; Microsoft SAML needs Enterprise. Admin sign-in as `cory@cloudigan.com` succeeded. `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` lets webhooks reach `quotes.cloudigan.net` at `10.92.3.3`. Shipped `ee5cf6c` and `b39410c`.
 - ✅ **Chatwoot** — 2026-12-18. CT208 `10.92.3.87` prox2. `chatwoot/chatwoot:v4.21.0-ce` plus local pgvector Postgres and Redis. Public `https://chat.cloudigan.net/api` returned 200. Admin password and webhook secret stay in `ansible/secrets/chatwoot.env`. Zammad and the public site widget are unchanged.
@@ -79,7 +81,7 @@ Confirm last night's midnight backups. Then replace the faulted prox1 disk `ZAD8
 - **Postgres primary is CT151** — 2026-12-18. CT131 is the streaming replica (`pg_is_in_recovery=t`, slot `replica_131`, no VIP). Cluster is 17.12. Do not upgrade to 19. CT151 replicator HBA lines are still `md5`. App logins are still `md5`. `PostgresTooManyConnections` was firing at 83 of about 100. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed. Ops Hub still has a Kimai timer button.
 - **Host mail backlog** — 2026-12-18. prox1 still had about 629 deferred messages after Graph 429. New mail sends. Postfix retries slowly (`smtp_destination_rate_delay=2s`).
 - **prox1 hdd-pool degraded** — 2026-12-18. Disk `ST6000VN0033-2EE110` serial `ZAD8KXQN` is faulted. Capacity 6.00 TB. RAIDZ1 has no remaining redundancy. No known data errors.
-- **Midnight backups not yet proven** — 2026-12-18. `lockwait` is 720 minutes. The bundled prox1 jobs still serialize on `/var/run/vzdump.lock`. Confirm CT172, CT194, and CT197 after the next midnight run.
+- **Midnight backups incomplete** — 2026-12-20. As of 05:18, 23 daily guests have a PBS snapshot from today and 19 do not. prox2 weekly job was still on CT115. TrueNAS clone delete returned EBUSY for CT205 and CT100.
 - **Corosync is one link** — 2026-12-18. Membership still uses `10.92.0.5`, `.6`, and `.7` only.
 - **n8n URL** — 2026-12-18. Use `https://flows.cloudigan.net`. NPM host `flows.cloudigan.net` forwards to `10.92.3.79:5678`. Lab name `n8n.cloudigan.net` is removed.
 - **Postgres HA scripts are live only** — 2026-12-18. Dump, replica rebuild, WAL receive, restore drill, alert rule, and failover webhook are on prox1 and CT150. Repo copies are not committed.
@@ -104,6 +106,8 @@ Confirm last night's midnight backups. Then replace the faulted prox1 disk `ZAD8
 
 - 2026-12-16 CT150 Postfix `relayhost` and CT186 `/opt/zammad/.env` are live only. They are not in this repo.
 - Host mail-relay units and the CT150 disk resize are live only.
+- Watchdog `PROXMOX_HOST=10.92.0.6` is live on CT150 only.
+- `scripts/ops/patch-cadence.sh`, `scripts/ops/patch-cadence.cron`, `scripts/monitoring/alertmanager-email-relay.js`, and `ansible/files/prox1/nvidia-uvm-nodes.service` are edited and not committed.
 - Do not force-push.
 
 ---
@@ -114,7 +118,7 @@ Confirm last night's midnight backups. Then replace the faulted prox1 disk `ZAD8
 # Ops Hub Kimai timer still calls the removed app
 ```
 
-**Next action:** Confirm CT172, CT194, and CT197 backed up after last night's midnight run. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Leave the SG3428XMP unadopted.
+**Next action:** Finish the 2026-12-20 backup run: wait for the prox2 weekly job, then catch up daily guests that still lack a snapshot from today. Clear leftover TrueNAS `vzdump` clones if they stay busy. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Leave the SG3428XMP unadopted.
 
 ---
 

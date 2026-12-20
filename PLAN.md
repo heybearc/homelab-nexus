@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -19,7 +19,8 @@
 - [x] Read patch logs through 2026-11-09. Saturday 2026-11-07 promoted CT131. CT151 was rebuilt as the replica.
 - [x] CT151 datadir was empty on 2026-11-26. Rebuilt again from CT131. Streaming. Stay on PostgreSQL 17.12 (D-HOMELAB-024).
 - [x] CT131 datadir was empty on 2026-12-18. Rebuilt from CT151. Streaming on slot `replica_131`. VIP stayed on CT151.
-- [x] Single-container HA, Postgres dumps, WAL archive, and backup `lockwait` 720 (2026-12-18). Midnight backup proof is still open.
+- [x] Single-container HA, Postgres dumps, WAL archive, and backup `lockwait` 720 (2026-12-18).
+- [ ] 2026-12-20 midnight backup proof. 23 daily guests have a snapshot from today; 19 do not. prox2 weekly job still running at 05:18. TrueNAS vzdump clone delete returned EBUSY.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -80,6 +81,7 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 - **TrueNAS media-pool** — interim; evacuate before disk rebuild
 - **NPM cert #30 expired** — tautulli NXDOMAIN
 - **Intro Skipper** — plugin loaded; analysis completion not confirmed
-- **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030, 2026-12-06). The unit is enabled on the host. The playbook is still local.
-- **Midnight backups** — 2026-12-18. `lockwait` is 720. Confirm CT172, CT194, and CT197 after the next midnight run.
+- **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030). The unit now waits up to 90 seconds and starts after `nvidia-persistenced`. The 2026-12-19 boot failed until `nvidia-modprobe -u` was run by hand.
+- **Midnight backups** — 2026-12-20 run is incomplete. TrueNAS clone teardown can return EBUSY, and snapshot-lock-heal then tries to delete `@vzdump` snapshots that are already gone.
+- **prox1 API from guest VLAN** — CT150 TLS to `10.92.0.5:8006` fails. Watchdog uses `10.92.0.6`.
 - **Corosync is one link** — membership still uses the management network only.

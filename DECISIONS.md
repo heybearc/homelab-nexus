@@ -272,6 +272,24 @@
 **Decision:** Movable single containers are Proxmox HA resources and may restart on another node. Jellyfin CT122 and Plex CT128 stay pinned to prox1. Blue-green pairs, HAProxy, Postgres, and Vaultwarden stay out of HA.
 **Consequences:** 27 guests are HA resources. Corosync is still one link on the management network.
 
+## D-HOMELAB-033: Ops alert mail delivers to notifications@cloudigan.com
+**Date:** 2026-12-19
+**Context:** Host cron and system mail went to `root@prox.cloudigan.net`, which Microsoft accepted and then bounced. Alertmanager still mailed `cory@cloudigan.com`.
+**Decision:** Host root mail on prox1, prox2, and prox3 aliases to `notifications@cloudigan.com`. Alertmanager email uses that same mailbox. Relays send to the SMTP envelope recipient so the alias rewrite is kept.
+**Consequences:** Bounce notices for the old `root@` flood stay in the sender mailbox until they are deleted. Proxmox `root@pam` mail is still `cory@cloudigan.com`.
+
+## D-HOMELAB-034: Host patch waits until vzdump finishes
+**Date:** 2026-12-19
+**Context:** Saturday 02:00 patch rebooted prox1 while nightly vzdump was still running. `pgrep vzdump` missed the job because vzdump runs as `perl`.
+**Decision:** `patch-cadence.sh` waits for `/usr/bin/vzdump` or `proxmox-backup-client` to exit, up to 6 hours, before a host drain or reboot.
+**Consequences:** A host patch that starts during backups waits. If vzdump is still running after 6 hours, the patch aborts and does not reboot.
+
+## D-HOMELAB-035: Watchdog uses the prox2 API
+**Date:** 2026-12-19
+**Context:** CT150 can ping prox1, but TLS to `10.92.0.5:8006` fails. Watchdog could not read container status, so Jellyfin `HostMetricsDown` did not self-heal.
+**Decision:** Watchdog on CT150 calls the Proxmox API at `10.92.0.6`. Cluster status is read from any reachable node.
+**Consequences:** Container start still targets the node that holds the guest. prox1 `:8006` from the guest VLAN remains broken.
+
 ## D-HOMELAB-002: TIP Generator Template Management Approach
 **Date:** 2026-04-17
 **Context:** Word template needs to be reusable across projects with style preservation
