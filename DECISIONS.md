@@ -290,6 +290,18 @@
 **Decision:** Watchdog on CT150 calls the Proxmox API at `10.92.0.6`. Cluster status is read from any reachable node.
 **Consequences:** Container start still targets the node that holds the guest. prox1 `:8006` from the guest VLAN remains broken.
 
+## D-HOMELAB-036: CT150 guest NIC uses MTU 1500
+**Date:** 2026-12-20
+**Context:** CT150 could ping prox1, but TLS 1.3 to `10.92.0.5:8006` failed. The guest NIC was MTU 9000 while the management path is 1500, so the ClientHello was dropped.
+**Decision:** CT150 `net0` stays MTU 1500. Watchdog tries `10.92.0.5`, then `.6`, then `.7`. A start POST does not send `Content-Type: application/json` with an empty body.
+**Consequences:** TLS from CT150 to prox1 `:8006` returns 401 without a token. D-HOMELAB-035 remains the fallback host list.
+
+## D-HOMELAB-037: Backup and patch mail is one HTML summary
+**Date:** 2026-12-20
+**Context:** Overnight mail was one Proxmox message per guest to `cory@`, plus cron dumps of patch and DB-backup logs. Graph then throttled the mailbox.
+**Decision:** The default Proxmox matcher skips `type=vzdump`. `backup-summary.sh` mails one HTML PBS summary to `notifications@cloudigan.com` at 06:30. Patch cadence mails an HTML summary. Cron `MAILTO` is empty so raw logs stay on disk.
+**Consequences:** Per-guest vzdump mail to `cory@` stops. Failure detail stays in the morning summary and the prox1 logs.
+
 ## D-HOMELAB-002: TIP Generator Template Management Approach
 **Date:** 2026-04-17
 **Context:** Word template needs to be reusable across projects with style preservation

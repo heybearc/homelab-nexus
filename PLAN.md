@@ -20,7 +20,7 @@
 - [x] CT151 datadir was empty on 2026-11-26. Rebuilt again from CT131. Streaming. Stay on PostgreSQL 17.12 (D-HOMELAB-024).
 - [x] CT131 datadir was empty on 2026-12-18. Rebuilt from CT151. Streaming on slot `replica_131`. VIP stayed on CT151.
 - [x] Single-container HA, Postgres dumps, WAL archive, and backup `lockwait` 720 (2026-12-18).
-- [ ] 2026-12-20 midnight backup proof. 23 daily guests have a snapshot from today; 19 do not. prox2 weekly job still running at 05:18. TrueNAS vzdump clone delete returned EBUSY.
+- [ ] 2026-12-20 midnight backup proof. Morning summary: 36 guests have a PBS snapshot from the last 18 hours, 1 failed. prox1 catch-up was still running. CT139 needs a retry after that job. TrueNAS vzdump clone delete returned EBUSY.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -82,6 +82,6 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 - **NPM cert #30 expired** — tautulli NXDOMAIN
 - **Intro Skipper** — plugin loaded; analysis completion not confirmed
 - **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030). The unit now waits up to 90 seconds and starts after `nvidia-persistenced`. The 2026-12-19 boot failed until `nvidia-modprobe -u` was run by hand.
-- **Midnight backups** — 2026-12-20 run is incomplete. TrueNAS clone teardown can return EBUSY, and snapshot-lock-heal then tries to delete `@vzdump` snapshots that are already gone.
-- **prox1 API from guest VLAN** — CT150 TLS to `10.92.0.5:8006` fails. Watchdog uses `10.92.0.6`.
+- **Midnight backups** — 2026-12-20 run is incomplete. TrueNAS clone teardown can return EBUSY. `snapshot-lock-heal.sh` now force-deletes a leftover `vzdump` snapshot and skips a guest whose `proxmox-backup-client` is still running.
+- **CT139 backup retry** — catch-up failed at 05:41 after the leftover lock was cleared during the run. HAProxy standby stayed up.
 - **Corosync is one link** — membership still uses the management network only.
