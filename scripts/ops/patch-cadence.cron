@@ -1,4 +1,5 @@
 # Homelab patch cadence. The script no-ops a target that has nothing pending.
+MAILTO=""
 # HOLD: touch /etc/patch-cadence/HOLD
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -12,4 +13,4 @@ PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 0 21 * * 5 root /usr/local/sbin/patch-cadence.sh ring2
 0 2 * * 6 root /usr/local/sbin/patch-cadence.sh saturday
 10 2 * * 0 root /usr/local/sbin/patch-cadence.sh patch-standby
-*/10 * * * * root /usr/local/sbin/snapshot-lock-heal.sh
+*/10 * * * * root /usr/local/sbin/snapshot-lock-heal.sh >>/var/log/snapshot-lock-heal.log 2>&1

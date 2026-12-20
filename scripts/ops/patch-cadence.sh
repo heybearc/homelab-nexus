@@ -118,6 +118,32 @@ run_node() {
   fi
 }
 
+vzdump_busy() {
+  local node="$1"
+  # vzdump runs as perl, so pgrep -x vzdump misses it. Match the script path.
+  run_node "$node" "pgrep -f /usr/bin/vzdump >/dev/null || pgrep -f proxmox-backup-client >/dev/null"
+}
+
+wait_for_vzdump() {
+  local node="$1" waited=0
+  local limit="${VZDUMP_WAIT_SEC:-21600}"
+  while vzdump_busy "$node"; do
+    if (( waited == 0 )); then
+      log "WAIT ${node} vzdump is running — host patch will not reboot through a backup"
+    fi
+    if (( waited >= limit )); then
+      log "ABORT ${node} vzdump still running after ${limit}s"
+      return 1
+    fi
+    sleep 30
+    waited=$((waited + 30))
+  done
+  if (( waited > 0 )); then
+    log "WAIT ${node} vzdump finished after ${waited}s"
+  fi
+  return 0
+}
+
 truenas_ssh() {
   ssh "${SSH_OPTS[@]}" -p 222 "$TRUENAS" "$@"
 }
@@ -221,8 +247,33 @@ upgrade_ct() {
   fi
   log "REBOOT CT${id}"
   run_node "$node" "pct reboot $id"
-  sleep 20
+  if ! wait_ct_health "$id"; then
+    printf 'post-patch health failed CT%s\n' "$id" > "$STATE_DIR/HOLD"
+    log "HOLD set after CT${id} failed post-patch health"
+    return 1
+  fi
   return 0
+}
+
+wait_ct_health() {
+  local id="$1" node ip i
+  node="$(ct_node "$id")"
+  for i in $(seq 1 18); do
+    if run_node "$node" "pct status $id" | grep -q running; then
+      ip="$(ct_ip "$node" "$id")"
+      if [[ -n "$ip" ]] && curl -sf --max-time 5 "http://${ip}:9100/metrics" >/dev/null; then
+        log "HEALTH CT${id} node_exporter up"
+        return 0
+      fi
+      if [[ -n "$ip" ]] && ping -c 1 -W 2 "$ip" >/dev/null 2>&1; then
+        log "HEALTH CT${id} running and reachable"
+        return 0
+      fi
+    fi
+    sleep 10
+  done
+  log "ABORT CT${id} did not become healthy after patch"
+  return 1
 }
 
 health_ct() {
@@ -240,14 +291,124 @@ health_ct() {
   return 1
 }
 
+html_escape() {
+  python3 -c 'import html,sys; print(html.escape(sys.stdin.read()), end="")'
+}
+
+patch_counts() {
+  python3 - "$LOG" <<'PY'
+import collections, sys
+path = sys.argv[1]
+counts = collections.Counter()
+fails = []
+oks = []
+skips = []
+with open(path, errors="replace") as fh:
+    for raw in fh:
+        line = raw.strip()
+        if not line:
+            continue
+        key = line.split()[0]
+        counts[key] += 1
+        upper = line.upper()
+        if any(tok in upper for tok in ("FAIL", "ABORT", "ERROR", "WARN")):
+            fails.append(line)
+        elif key in {"OK", "PATCHED", "HEALTH", "SWITCHED", "DONE", "SKIP", "HOLD", "NONE"}:
+            if key == "SKIP" or "no patches" in line.lower():
+                skips.append(line)
+            else:
+                oks.append(line)
+print(f"fail={len(fails)}")
+print(f"ok={len(oks)}")
+print(f"skip={len(skips)}")
+print("---FAILS---")
+print("\n".join(fails[-20:]))
+print("---OKS---")
+print("\n".join(oks[-20:]))
+print("---SKIPS---")
+print("\n".join(skips[-12:]))
+PY
+}
+
+send_html_mail() {
+  local subject="$1" html="$2" text="$3"
+  python3 - "$subject" "$html" "$text" <<'PY'
+import smtplib, sys
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+subject, html, text = sys.argv[1], sys.argv[2], sys.argv[3]
+msg = MIMEMultipart("alternative")
+msg["Subject"] = subject
+msg["From"] = "notifications@cloudigan.com"
+msg["To"] = "notifications@cloudigan.com"
+msg.attach(MIMEText(text, "plain", "utf-8"))
+msg.attach(MIMEText(html, "html", "utf-8"))
+with smtplib.SMTP("127.0.0.1", 2525, timeout=20) as smtp:
+    smtp.sendmail(msg["From"], [msg["To"]], msg.as_string())
+PY
+}
+
 notify() {
-  local summary
+  local summary counts fail ok skip fails oks skips html text subject
   if grep -q '^WEEKLY ' "$LOG"; then
     summary="$(awk '/^WEEKLY /{p=1} p' "$LOG")"
   else
     summary="$(tail -n 30 "$LOG")"
   fi
   curl -fsS --max-time 10 -H "Title: Homelab ${MODE}${TARGET:+ $TARGET} ${STAMP}" -d "$summary" "$NTFY_URL" >/dev/null 2>&1 || true
+
+  counts="$(patch_counts)"
+  fail="$(printf '%s\n' "$counts" | awk -F= '/^fail=/{print $2}')"
+  ok="$(printf '%s\n' "$counts" | awk -F= '/^ok=/{print $2}')"
+  skip="$(printf '%s\n' "$counts" | awk -F= '/^skip=/{print $2}')"
+  fails="$(printf '%s\n' "$counts" | awk 'f{if($0=="---OKS---") exit; print} /^---FAILS---$/{f=1}')"
+  oks="$(printf '%s\n' "$counts" | awk 'f{if($0=="---SKIPS---") exit; print} /^---OKS---$/{f=1}')"
+  skips="$(printf '%s\n' "$counts" | awk 'f{print} /^---SKIPS---$/{f=1}')"
+  subject="Patch ${MODE}${TARGET:+ $TARGET} ${STAMP}: ${fail:-0} issues, ${ok:-0} ok"
+  text="Patch ${MODE}${TARGET:+ $TARGET} on ${STAMP}
+Issues: ${fail:-0}
+OK: ${ok:-0}
+Skipped: ${skip:-0}
+
+Issues
+${fails:-none}
+
+Completed
+${oks:-none}
+
+Skipped
+${skips:-none}
+
+Full log: ${LOG}"
+  html="$(python3 - "$subject" "$MODE" "$TARGET" "$STAMP" "$fail" "$ok" "$skip" "$fails" "$oks" "$skips" "$LOG" <<'PY'
+import html, sys
+subject, mode, target, stamp, fail, ok, skip, fails, oks, skips, log = sys.argv[1:]
+def block(title, body, color):
+    items = [ln for ln in body.splitlines() if ln.strip()]
+    if not items:
+        lis = "<li>None</li>"
+    else:
+        lis = "".join(f"<li>{html.escape(ln)}</li>" for ln in items)
+    return f'<h3 style="color:{color};margin:18px 0 8px">{html.escape(title)}</h3><ul>{lis}</ul>'
+print(f"""<!DOCTYPE html>
+<html><body style="font-family:Arial,sans-serif;color:#222;max-width:720px">
+  <h2 style="margin-bottom:4px">{html.escape(subject)}</h2>
+  <p style="color:#555;margin-top:0">Homelab patch ring · {html.escape(mode)} {html.escape(target)} · {html.escape(stamp)}</p>
+  <table cellpadding="8" style="border-collapse:collapse;margin:12px 0">
+    <tr>
+      <td style="background:#fdecea;border-radius:4px"><b>{html.escape(fail or "0")}</b><br>issues</td>
+      <td style="background:#e8f5e9;border-radius:4px"><b>{html.escape(ok or "0")}</b><br>completed</td>
+      <td style="background:#fff8e1;border-radius:4px"><b>{html.escape(skip or "0")}</b><br>skipped</td>
+    </tr>
+  </table>
+  {block("Needs attention", fails, "#b71c1c")}
+  {block("Completed", oks, "#1b5e20")}
+  {block("Skipped / nothing pending", skips, "#e65100")}
+  <p style="color:#666;font-size:12px">Full log remains on prox1 at {html.escape(log)}. This message is the human summary.</p>
+</body></html>""")
+PY
+)"
+  send_html_mail "$subject" "$html" "$text" || true
 }
 
 # One apt update. Prints OS, PVE, PENDING, SKIP, and NODE. SKIP is the
@@ -1120,8 +1281,7 @@ mode_host() {
     log "ABORT ${file} exists — guests were evacuated and not returned"
     return 1
   fi
-  if run_node "$node" "pgrep -a vzdump" | grep -q .; then
-    log "ABORT ${node} vzdump is running"
+  if ! wait_for_vzdump "$node"; then
     return 1
   fi
   pending="$(host_pending "$node")"
@@ -1193,6 +1353,8 @@ EOF
   fi
   run_node "$node" "systemctl reboot" || true
   if ! wait_node "$node"; then
+    printf 'host %s did not return after patch reboot\n' "$node" > "$STATE_DIR/HOLD"
+    log "HOLD set — ${node} did not return after patch reboot"
     log "ABORT ${node} did not return — guests left on ${dest}"
     return 1
   fi

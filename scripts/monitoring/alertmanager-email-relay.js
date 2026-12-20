@@ -23,6 +23,11 @@ function addresses(field) {
   return field.value.map((item) => item.address).filter(Boolean);
 }
 
+function envelopeRecipients(session) {
+  if (!session || !session.envelope || !Array.isArray(session.envelope.rcptTo)) return [];
+  return session.envelope.rcptTo.map((item) => item && item.address).filter(Boolean);
+}
+
 async function sendViaGateway(to, subject, html, text) {
   const response = await fetch(url, {
     method: 'POST',
@@ -52,12 +57,10 @@ const server = new SMTPServer({
   onData(stream, session, callback) {
     simpleParser(stream)
       .then(async (parsed) => {
-        const to = addresses(parsed.to);
-        if (to.length === 0 && session.envelope && Array.isArray(session.envelope.rcptTo)) {
-          for (const rcpt of session.envelope.rcptTo) {
-            if (rcpt && rcpt.address) to.push(rcpt.address);
-          }
-        }
+        // Use the SMTP envelope. Postfix aliases rewrite RCPT TO, while the
+        // To: header can still be a local root@ address that Microsoft cannot deliver.
+        const to = envelopeRecipients(session);
+        if (to.length === 0) to.push(...addresses(parsed.to));
         if (to.length === 0) throw new Error('message has no recipient');
         console.log(`Forwarding alert email to ${to.join(',')}: ${parsed.subject || ''}`);
         await sendViaGateway(to, parsed.subject, parsed.html, parsed.text);

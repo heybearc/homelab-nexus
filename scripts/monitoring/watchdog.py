@@ -24,14 +24,47 @@ NTFY_URL = os.environ.get("NTFY_URL", "https://push.cloudigan.net/homelab-alerts
 NTFY_TOKEN = os.environ.get("NTFY_TOKEN", "")
 
 PROXMOX_HOST = os.environ["PROXMOX_HOST"]
+PROXMOX_HOSTS = [
+    host.strip()
+    for host in os.environ.get("PROXMOX_HOSTS", PROXMOX_HOST).split(",")
+    if host.strip()
+]
 TOKEN_ID = os.environ["PROXMOX_TOKEN_ID"]
 TOKEN_SECRET = os.environ["PROXMOX_TOKEN_SECRET"]
 PROXMOX_NODE = os.environ.get("PROXMOX_NODE", "prox")
-PROXMOX_URL = f"https://{PROXMOX_HOST}:8006/api2/json"
 HEADERS = {
     "Authorization": f"PVEAPIToken={TOKEN_ID}={TOKEN_SECRET}",
-    "Content-Type": "application/json",
 }
+_active_host = PROXMOX_HOSTS[0] if PROXMOX_HOSTS else PROXMOX_HOST
+
+
+def api_url(path: str) -> str:
+    return f"https://{_active_host}:8006/api2/json{path}"
+
+
+def pve_request(method: str, path: str, **kwargs):
+    """Call the Proxmox API, trying each configured host until one answers."""
+    global _active_host
+    last_exc: Exception | None = None
+    hosts = [_active_host] + [h for h in PROXMOX_HOSTS if h != _active_host]
+    timeout = kwargs.pop("timeout", 10)
+    for host in hosts:
+        url = f"https://{host}:8006/api2/json{path}"
+        try:
+            response = requests.request(
+                method,
+                url,
+                headers=HEADERS,
+                verify=False,
+                timeout=timeout,
+                **kwargs,
+            )
+            _active_host = host
+            return response
+        except Exception as exc:
+            last_exc = exc
+            log.warning("Proxmox API %s %s failed: %s", host, path, exc)
+    raise last_exc or RuntimeError("No Proxmox API host configured")
 
 _last_restart: dict[str, float] = {}
 
@@ -72,13 +105,7 @@ def resolve_vmid(labels: dict, cfg: dict) -> tuple[str | None, int | None]:
 def locate_ct(vmid: int) -> tuple[str | None, str]:
     """Return (proxmox node, status) for an LXC. Status is missing when the VMID is not a container."""
     try:
-        r = requests.get(
-            f"{PROXMOX_URL}/cluster/resources",
-            params={"type": "vm"},
-            headers=HEADERS,
-            verify=False,
-            timeout=10,
-        )
+        r = pve_request("GET", "/cluster/resources", params={"type": "vm"}, timeout=10)
         r.raise_for_status()
         payload = r.json().get("data") or []
         for item in payload:
@@ -135,10 +162,9 @@ def restart_ct(vmid: int, instance: str, cfg: dict) -> bool:
 
     log.warning("Starting VMID %s (%s) on %s...", vmid, instance, node)
     try:
-        r = requests.post(
-            f"{PROXMOX_URL}/nodes/{node}/lxc/{vmid}/status/start",
-            headers=HEADERS,
-            verify=False,
+        r = pve_request(
+            "POST",
+            f"/nodes/{node}/lxc/{vmid}/status/start",
             timeout=15,
         )
         if r.status_code not in (200, 201):

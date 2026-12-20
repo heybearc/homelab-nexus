@@ -26,7 +26,8 @@ post_alert() {
 
 running_vzdump() {
   local node="$1" id="$2"
-  ssh -n "${SSH_OPTS[@]}" "$node" "pgrep -a vzdump || true" | grep -Eq "(^|[[:space:]])${id}([[:space:]]|$)"
+  # PVE 9 worker titles are "task UPID:...:vzdump:ID:", so pgrep vzdump misses them.
+  ssh -n "${SSH_OPTS[@]}" "$node" "ps -eo cmd" | grep -E "proxmox-backup-client backup .*--backup-id ${id}([[:space:]]|$)" >/dev/null
 }
 
 guest_kind() {
@@ -41,7 +42,7 @@ for row in json.load(sys.stdin):
 
 mapfile -t LOCKED < <(pvesh get /cluster/resources --type vm --output-format json | python3 -c 'import json,sys
 for row in json.load(sys.stdin):
-    if row.get("lock") in ("snapshot","snapshot-delete"):
+    if row.get("lock") in ("snapshot","snapshot-delete","backup"):
         print("%s %s %s %s" % (row.get("vmid"), row.get("node"), row.get("type"), row.get("name","")))
 ')
 
@@ -70,15 +71,18 @@ for row in "${LOCKED[@]}"; do
   if [[ "$kind" == "lxc" ]]; then
     ssh -n "${SSH_OPTS[@]}" "$node" "pct unlock $id" || true
     if ssh -n "${SSH_OPTS[@]}" "$node" "pct listsnapshot $id" | grep -qw vzdump; then
-      ssh -n "${SSH_OPTS[@]}" "$node" "pct delsnapshot $id vzdump" || echo "WARN ${id} vzdump snapshot remains"
+      # --force drops the PVE snapshot entry when TrueNAS already removed @vzdump.
+      ssh -n "${SSH_OPTS[@]}" "$node" "pct delsnapshot $id vzdump --force" || echo "WARN ${id} vzdump snapshot remains"
     fi
+    ssh -n "${SSH_OPTS[@]}" "$node" "pct unlock $id" || true
     stopped="$(ssh -n "${SSH_OPTS[@]}" "$node" "pct status $id" | awk '{print $2}')"
     tool=pct
   else
     ssh -n "${SSH_OPTS[@]}" "$node" "qm unlock $id" || true
     if ssh -n "${SSH_OPTS[@]}" "$node" "qm listsnapshot $id" | grep -qw vzdump; then
-      ssh -n "${SSH_OPTS[@]}" "$node" "qm delsnapshot $id vzdump" || echo "WARN ${id} vzdump snapshot remains"
+      ssh -n "${SSH_OPTS[@]}" "$node" "qm delsnapshot $id vzdump --force" || echo "WARN ${id} vzdump snapshot remains"
     fi
+    ssh -n "${SSH_OPTS[@]}" "$node" "qm unlock $id" || true
     stopped="$(ssh -n "${SSH_OPTS[@]}" "$node" "qm status $id" | awk '/^status:/ {print $2}')"
     tool=qm
   fi

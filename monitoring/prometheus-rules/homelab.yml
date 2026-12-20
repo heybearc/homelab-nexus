@@ -47,6 +47,45 @@ groups:
           summary: "CRITICAL disk on {{ $labels.instance }}"
           description: "Disk usage is {{ $value | printf \"%.1f\" }}% on {{ $labels.instance }}"
 
+  - name: backup_health
+    interval: 60s
+    rules:
+      - alert: BackupStale
+        expr: proxmox_backup_stale == 1
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backup stale for guest {{ $labels.vmid }}"
+          description: "Newest {{ $labels.storage }} snapshot for VMID {{ $labels.vmid }} is older than the job allows."
+
+      - alert: BackupMetricsMissing
+        expr: absent(proxmox_backup_metrics_updated) or (time() - proxmox_backup_metrics_updated > 7200)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backup metrics are missing or stale"
+          description: "prox1 backup-metrics.sh has not written a fresh textfile in 2 hours."
+
+      - alert: BackupStorageHigh
+        expr: homelab_storage_used_ratio{storage=~"pbs|truenas-backups"} > 0.85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backup storage {{ $labels.storage }} is {{ $value | humanizePercentage }} full"
+          description: "{{ $labels.storage }} is above 85% used."
+
+      - alert: BackupStorageCritical
+        expr: homelab_storage_used_ratio{storage=~"pbs|truenas-backups"} > 0.92
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Backup storage {{ $labels.storage }} is {{ $value | humanizePercentage }} full"
+          description: "{{ $labels.storage }} is above 92% used."
+
   - name: bot_health
     interval: 30s
     rules:
@@ -90,13 +129,13 @@ groups:
           description: "PostgreSQL on CT131 is unreachable."
 
       - alert: PostgresTooManyConnections
-        expr: sum(pg_stat_activity_count) > 80
+        expr: sum(pg_stat_activity_count{role="primary"}) > 80
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "PostgreSQL high connection count"
-          description: "{{ $value }} active connections (limit ~100)"
+          description: "{{ $value }} connections on the primary (alert at 80, max_connections 200)"
 
   - name: haproxy_health
     interval: 30s
