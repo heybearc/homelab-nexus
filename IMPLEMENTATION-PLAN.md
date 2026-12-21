@@ -135,11 +135,11 @@
 
 - [ ] **TIP Generator Web Application** (effort: XL) - **PLANNING COMPLETE** - AI-powered Technical Implementation Plan generator. Upload Excel discovery data + PDF SOW, AI generates complete TIP using reusable Word template with style preservation. **Phase 1:** Single-user with remote access (Authentik/M365 OAuth), draft management, Word/PDF export. **Phase 2:** Team collaboration, blue-green deployment. **Tech Stack:** React + FastAPI + PostgreSQL + Claude API. **Plan:** `~/.windsurf/plans/tip-generator-webapp-424e2d.md`. **Next:** Gather sample documents, begin Phase 1 implementation.
 
-- [ ] **Cloudigan MSP Platform - Phase 1 Deployment** (effort: XL) - **PLANNING** - Deploy core MSP platform services. **Anchor Services:** BookStack (documentation/client hub), Plane (project management), Authentik/Entra ID (identity). **Reference:** `documentation/MSP-PLATFORM-ANALYSIS.md`
+- [x] **Cloudigan MSP Platform - Phase 1 Deployment** — BookStack, Plane, and Authentik were offboarded 2026-11-27. Docs, projects, and tasks are Leantime CT206.
   - **Phase 1: Anchor Services** (Priority 1)
-    - [ ] BookStack - Documentation & client hub (primary navigation)
-    - [ ] Plane - Project management (execution layer)
-    - [ ] Authentik - Identity provider (SSO foundation, if Entra ID insufficient)
+    - [x] BookStack — replaced by Leantime
+    - [x] Plane — replaced by Leantime
+    - [x] Authentik — removed
     - [ ] Research Entra ID compatibility for each service
   - **Phase 2: Core Operations** (Priority 2)
     - [x] Zammad - Ticketing system (customer-facing, CRITICAL) ✅ DEPLOYED (CT186)
@@ -217,7 +217,7 @@
 
 ### Low Priority
 
-- [ ] **MSP Platform - Identity Provider Architecture** (effort: L) - Design hybrid SSO with Microsoft Entra ID (primary) + Authentik (fallback). Research Entra ID compatibility for each service, plan migration for NextAuth apps, document app registration process. Reference: `documentation/MSP-PLATFORM-ANALYSIS.md`.
+- [x] **MSP Platform - Identity Provider Architecture** — Authentik was removed 2026-11-27.
 
 - [ ] **MSP Platform - 3-Node Proxmox Cluster** (effort: XL) - Expand from single host to 3-node cluster for HA. Evaluate TrueNAS as second Proxmox node, design network topology, plan storage strategy (Ceph vs NFS), configure quorum and fencing. Target: 30-day timeline.
 

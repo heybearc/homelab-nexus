@@ -13,7 +13,7 @@
 
 **Patched live** on: Chapter Hub (CT193/194), TIP Generator (CT190/191), TheoShift, LDC Tools, QuantShift, FactorPoint.
 
-**Not Prisma-tuned (separate pools):** Zammad, Authentik, MSP Vaultwarden (CT171), n8n, Plane, Vikunja — still use their own defaults.
+**Not Prisma-tuned (separate pools):** Zammad, MSP Vaultwarden (CT171), n8n, Leantime — still use their own defaults.
 
 ## Patch script (idempotent)
 

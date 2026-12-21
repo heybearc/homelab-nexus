@@ -30,7 +30,7 @@ Homelab Nexus is a comprehensive automation and management framework for Proxmox
 - **Infrastructure**: AdGuard DNS, NPM Proxy, Netbox IPAM, HAProxy (blue-green routing)
 - **Monitoring**: Grafana, Prometheus, Loki, Alertmanager, Uptime Kuma
 - **Automation**: n8n workflow automation (API-enabled)
-- **Task Management**: Vikunja project and task tracking (API-enabled)
+- **Task Management**: Leantime projects, tasks, and time (https://work.cloudigan.net)
 - **Translation**: LibreTranslate multi-language support (API-enabled)
 - **Bots**: QuantShift trading bots (blue-green deployment)
 
@@ -100,23 +100,8 @@ python scripts/n8n-workflow-examples.py
 
 See `@/Users/cory/Projects/homelab-nexus/documentation/N8N-API-INTEGRATION.md` for full documentation.
 
-### Vikunja Task Management
-```bash
-# Test Vikunja API connection
-python scripts/vikunja-api-client.py test-connection
-
-# List projects and tasks
-python scripts/vikunja-api-client.py list-projects
-python scripts/vikunja-api-client.py list-tasks
-
-# Create a task
-python scripts/vikunja-api-client.py create-task <project-id> "Task title"
-
-# Complete a task
-python scripts/vikunja-api-client.py complete-task <task-id>
-```
-
-See `@/Users/cory/Projects/homelab-nexus/documentation/VIKUNJA-API-INTEGRATION.md` for full documentation.
+### Leantime Projects, Tasks, and Time
+Projects, tasks, and time live at https://work.cloudigan.net. Untangle and n8n write there. Agent access uses the Leantime MCP server.
 
 ### LibreTranslate Translation
 ```bash

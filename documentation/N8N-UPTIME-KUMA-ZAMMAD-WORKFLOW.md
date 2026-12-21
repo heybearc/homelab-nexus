@@ -131,7 +131,7 @@ This workflow automatically creates high-priority tickets in Zammad when Uptime 
 **Recommended monitors to enable:**
 - ✅ Production applications (TheoShift, QuantShift, LDC Tools)
 - ✅ Critical infrastructure (PostgreSQL, Redis, HAProxy)
-- ✅ Customer-facing services (Zammad, BookStack)
+- ✅ Customer-facing services (Zammad, Leantime)
 
 ---
 
@@ -222,13 +222,13 @@ Automatic alert from Uptime Kuma monitoring system.
 - [ ] Add severity levels (critical, warning, info)
 - [ ] Auto-close tickets when service recovers
 - [ ] Send Teams/Slack notifications
-- [ ] Create Vikunja tasks for infrastructure team
+- [ ] Create Leantime tasks for infrastructure team
 
 ### Phase 3 Improvements:
 - [ ] Escalation rules (if down > 15 min, escalate)
 - [ ] On-call rotation integration
 - [ ] SLA tracking
-- [ ] Incident timeline in BookStack
+- [ ] Incident timeline in Leantime
 
 ---
 

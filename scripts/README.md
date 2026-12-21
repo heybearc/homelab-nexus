@@ -67,25 +67,8 @@ python scripts/n8n-workflow-examples.py
 
 See `@/Users/cory/Projects/homelab-nexus/documentation/N8N-API-INTEGRATION.md` for full documentation.
 
-### Vikunja Task Management
-- `vikunja-api-client.py` - Python client for Vikunja API interaction
-
-**Vikunja Quick Start:**
-```bash
-# Test connection
-python scripts/vikunja-api-client.py test-connection
-
-# List projects
-python scripts/vikunja-api-client.py list-projects
-
-# List tasks
-python scripts/vikunja-api-client.py list-tasks
-
-# Create task
-python scripts/vikunja-api-client.py create-task <project-id> "Task title"
-```
-
-See `@/Users/cory/Projects/homelab-nexus/documentation/VIKUNJA-API-INTEGRATION.md` for full documentation.
+### Leantime Projects, Tasks, and Time
+Leantime at https://work.cloudigan.net is the desk for projects, tasks, and time. Use the Leantime MCP server or Untangle.
 
 ### LibreTranslate Translation
 - `libretranslate-api-client.py` - Python client for LibreTranslate API interaction

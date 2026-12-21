@@ -8,7 +8,7 @@
       token: "{{ technitium_api_token }}"
       domain: "{{ ops_dns_fqdn }}"
       type: A
-      ipAddress: "{{ ops_stack_dns_target_ip }}"
+      ipAddress: "{{ untangle_dns_target_ip }}"
       ttl: 300
       overwrite: "true"
       ptr: "false"
@@ -36,5 +36,5 @@
       - "@10.92.3.10"
   register: ops_dns_dig
   changed_when: false
-  failed_when: ops_stack_dns_target_ip not in (ops_dns_dig.stdout | default(''))
+  failed_when: untangle_dns_target_ip not in (ops_dns_dig.stdout | default(''))
   delegate_to: localhost

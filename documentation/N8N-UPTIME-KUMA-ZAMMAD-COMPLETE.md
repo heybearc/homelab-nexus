@@ -257,13 +257,13 @@ ssh root@10.92.3.82 "sqlite3 /opt/uptime-kuma-data/kuma.db \
 - [ ] Add severity levels (critical, warning, info)
 - [ ] Include uptime percentage in ticket
 - [ ] Send Teams/Slack notifications
-- [ ] Create Vikunja tasks for infrastructure team
+- [ ] Create Leantime tasks for infrastructure team
 
 ### Phase 3 (Future)
 - [ ] Escalation rules (if down > 15 min)
 - [ ] On-call rotation integration
 - [ ] SLA tracking
-- [ ] Incident timeline in BookStack
+- [ ] Incident timeline in Leantime
 - [ ] Auto-remediation workflows
 
 ---

@@ -157,7 +157,7 @@
 
 ## D-HOMELAB-014: All new Proxmox guests on TrueNAS NFS
 **Date:** 2026-09-02  
-**Context:** New LXCs/VMs were still being created on local `hdd-pool` / `local-lvm` while Windows 11 and ops-stack already used `truenas-proxmox`.  
+**Context:** New LXCs/VMs were still being created on local `hdd-pool` / `local-lvm` while Windows 11 and untangle already used `truenas-proxmox`.  
 **Decision:** **Every new deploy** (Ansible, `provision-container.sh`, Semaphore templates) places guest disks on **`truenas-proxmox`**. Do not use `hdd-pool` or `local-lvm` for new containers or VMs.  
 **Consequences:** Shared playbooks `deploy-proxmox-container.yml` / `deploy-proxmox-vm.yml` default and assert this datastore. Existing local guests are not migrated by this decision. Supercedes new-guest placement in D-HOMELAB-012 (cluster NIC/switch plan unchanged).
 
@@ -226,7 +226,7 @@
 
 ## D-HOMELAB-025: Machine-created tasks go to Leantime Cloudigan Internal
 **Date:** 2026-11-27
-**Context:** n8n wrote every new Zammad ticket, and Prometheus alerts, into Vikunja Inbox (project 1). Ops Hub capture, bills, and timelog already wrote Leantime.
+**Context:** n8n wrote every new Zammad ticket, and Prometheus alerts, into Vikunja Inbox (project 1). Untangle capture, bills, and timelog already wrote Leantime.
 **Decision:** Those writers create Leantime tickets on Cloudigan Internal (project 40) under Cloudigan IT Solutions LLC. Prometheus opens the Zammad ticket only. The Zammad create trigger makes the one Leantime task. Closing either side completes the other. Existing Vikunja Inbox tasks stay there.
 **Consequences:** Ops Sync `LEANTIME_PROJECT_ID=40` on CT202. Onboarding tasks stay on the new client's own project.
 
@@ -240,7 +240,7 @@
 **Date:** 2026-11-27
 **Context:** Authentik had no login since 2026-06-24. Kimai, Plane, Vikunja, and BookStack were replaced or unused. n8n still cannot use PostgreSQL 19.
 **Decision:** Remove those five apps with `/offboard`. Stay on PostgreSQL 17.12.
-**Consequences:** Containers, disks, NetBox, NPM, Technitium, and the Wix aliases are gone. The Ops Hub Kimai timer still points at the removed app.
+**Consequences:** Containers, disks, NetBox, NPM, Technitium, and the Wix aliases are gone. Untangle time tracking uses Leantime.
 
 ## D-HOMELAB-028: Production coverage is every live guest, and patch windows stay on weeknights
 **Date:** 2026-12-01

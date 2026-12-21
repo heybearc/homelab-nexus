@@ -132,8 +132,8 @@ ansible-playbook playbooks/{playbook}.yml \
 - Wait for confirmation before executing
 
 **Audit Trail:**
-- Log to BookStack
-- Create Vikunja task for tracking
+- Log to Leantime
+- Create Leantime task for tracking
 - Store execution history
 
 ---

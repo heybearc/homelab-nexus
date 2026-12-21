@@ -1,6 +1,6 @@
 ---
 # Leantime (single LXC, not blue-green).
-# Replaces Kimai (time), Vikunja (tasks), and Plane (projects) once data is moved.
+# Projects, tasks, and time live here.
 # Public name work.cloudigan.net — one desk for projects, tasks, and time.
 # Subnet 10.92.3.0/24 + vmbr0923. Root disk on truenas-zvol.
 # Guest is the current Ubuntu LTS template (26.04). App image is pinned.

@@ -35,7 +35,7 @@
     body:
       domain_names: ["{{ ops_npm_domain }}"]
       forward_scheme: http
-      forward_host: "{{ ops_stack_ip }}"
+      forward_host: "{{ untangle_ip }}"
       forward_port: "{{ ops_npm_forward_port | int }}"
       access_list_id: 0
       certificate_id: 0
@@ -95,7 +95,7 @@
     body:
       domain_names: ["{{ ops_npm_domain }}"]
       forward_scheme: http
-      forward_host: "{{ ops_stack_ip }}"
+      forward_host: "{{ untangle_ip }}"
       forward_port: "{{ ops_npm_forward_port | int }}"
       certificate_id: "{{ ops_npm_cert.json.id }}"
       ssl_forced: true

@@ -81,16 +81,16 @@ See **documentation/JELLYFIN-DEPLOYMENT.md**.
 
 ---
 
-## Ops Hub stack (ops.cloudigan.net)
+## Untangle stack (untangle.cloudigan.net)
 
 ```bash
 cd /Users/cory/Projects/homelab-nexus
 set -a && source .env && set +a
-cd ansible && ansible-playbook playbooks/deploy-ops-stack.yml
+cd ansible && ansible-playbook playbooks/deploy-untangle.yml
 ```
 
 Registers CT202 in Netbox, Technitium A records (`ops` + `push` → NPM), and NPM proxies.  
-See **documentation/OPS-HUB-DEPLOYMENT.md**.
+See **documentation/UNTANGLE-DEPLOYMENT.md**.
 
 ---
 

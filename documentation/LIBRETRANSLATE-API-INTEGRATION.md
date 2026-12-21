@@ -382,28 +382,6 @@ libretranslate-api-client.py test-connection
 
 ## Integration Opportunities
 
-### With Vikunja
-
-**Translate task descriptions:**
-```python
-# Get tasks from Vikunja
-from scripts.vikunja_api_client import VikunjaClient
-from scripts.libretranslate_api_client import LibreTranslateClient
-
-vikunja = VikunjaClient()
-translator = LibreTranslateClient()
-
-tasks = vikunja.list_tasks()
-for task in tasks:
-    if task.get('description'):
-        translated = translator.translate(
-            task['description'],
-            source='auto',
-            target='es'
-        )
-        print(f"{task['title']}: {translated['translatedText']}")
-```
-
 ### With n8n
 
 **Translate workflow outputs:**
@@ -517,5 +495,4 @@ python -c "import os; from dotenv import load_dotenv; load_dotenv(); print(os.ge
 ## Related Documentation
 
 - `@/Users/cory/Projects/homelab-nexus/documentation/N8N-API-INTEGRATION.md` - n8n automation integration
-- `@/Users/cory/Projects/homelab-nexus/documentation/VIKUNJA-API-INTEGRATION.md` - Vikunja task management
 - `@/Users/cory/Projects/homelab-nexus/scripts/libretranslate-api-client.py` - Python client implementation

@@ -236,12 +236,12 @@ apps:
     instances:
       - { instance: calibre-web, ctid: 129, ip: 10.92.3.19 }
 
-  - id: ops-stack
+  - id: untangle
     tier: media
     instances:
-      - { instance: ops-stack, ctid: 202, ip: 10.92.3.83 }
+      - { instance: untangle, ctid: 202, ip: 10.92.3.83 }
     uptime:
-      - { name: "Ops Hub (Public)", url: "https://ops.cloudigan.net" }
+      - { name: "Untangle (Public)", url: "https://untangle.cloudigan.net" }
       - { name: "ntfy push (Public)", url: "https://push.cloudigan.net" }
 
   - id: scrypted

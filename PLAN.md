@@ -56,7 +56,7 @@
 - [ ] **dc-01 Server 2025 in-place upgrade** — ISO mounted on VM108 `D:` (2026-12-21). Guest is still Windows Server 2022. Setup has not been started.
 - [ ] **Cloudigan Vault MSP**
 - [x] **TIP Generator** — archived. CT190 and CT191 are stopped and removed from the patch rotation (2026-11-10).
-- [x] **Personal Ops Center** — live as Ops Hub, CT202, https://ops.cloudigan.net (D-065, 2026-10-06). Planner follow-up stays in the ops-hub repo.
+- [x] **Personal Ops Center** — live as Untangle, CT202, https://untangle.cloudigan.net (D-065, 2026-10-06). Planner follow-up stays in the untangle repo.
 - [ ] **LDC / QuantShift / chapter-hub-dev destroy** — approved retire later only
 
 ---

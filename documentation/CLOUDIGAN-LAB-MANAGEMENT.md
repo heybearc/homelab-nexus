@@ -34,7 +34,7 @@ Leave off the plan: TIP Generator (CT190, CT191, Level B archive, offboard pendi
 | Vaultwarden | CT171 / CT172 | prox3 / prox1 | Friday ring 2 |
 | Edge | AdGuard CT140, Technitium CT145, NPM CT121, Omada CT142 | | Tuesday edge group |
 | Data and automation | Redis CT192, Ansible CT183, monitoring CT150, n8n CT188 | | Tuesday |
-| Business | NetBox CT141, Uptime Kuma CT153, LibreNMS CT152, Zammad CT186, Ops Hub CT202 | | Tuesday business group |
+| Business | NetBox CT141, Uptime Kuma CT153, LibreNMS CT152, Zammad CT186, Untangle CT202 | | Tuesday business group |
 | Media and GPU | Readarr, Radarr, Sonarr, SABnzbd, Calibre-Web, Plex CT128, Jellyfin CT122, Scrypted CT180 | | Tuesday |
 | PBS | VM110 | prox3 | Friday 19:30 qemu. OS disk backs up to `truenas-backups`, not to itself |
 | Windows | VM105 justin-win11, VM106 cloudy-renvis01, VM107 cory-win, VM108 dc-01 | | Friday 19:30 qemu. The agent is checked. Windows Update is not applied by this cron |

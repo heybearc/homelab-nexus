@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy Ops Hub n8n workflows (Zammad↔Leantime, Kimai timer, capture, morning briefing)."""
+"""Deploy Untangle n8n workflows (Zammad↔Leantime, capture, morning briefing)."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-IDS_FILE = ROOT / "workflows" / "ops" / "workflow-ids.json"
+IDS_FILE = ROOT / "workflows" / "untangle" / "workflow-ids.json"
 
 API = os.environ.get("N8N_API_URL", "https://flows.cloudigan.net/api/v1").rstrip("/")
 TOKEN = os.environ.get("N8N_API_TOKEN", "")
@@ -19,8 +19,7 @@ ZAMMAD_CREATE_WF = "6mcHbtq1wHF8dzBe"
 
 NTFY_URL = os.environ.get("NTFY_URL", "https://push.cloudigan.net")
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "cory-daily-briefing")
-OPS_HUB_URL = os.environ.get("OPS_HUB_URL", "https://ops.cloudigan.net")
-KIMai_USER = os.environ.get("KIMAI_API_USER", "cory@cloudigan.com")
+UNTANGLE_URL = os.environ.get("UNTANGLE_URL", "https://untangle.cloudigan.net")
 
 
 def api(method: str, path: str, data: dict | None = None) -> dict:
@@ -58,9 +57,18 @@ def save_ids(ids: dict) -> None:
 
 def upsert_workflow(key: str, builder, ids: dict) -> str:
     payload = builder()
-    wf_id = ids.get(key)
+    legacy = {
+        "untangle_capture": "ops_capture",
+        "leantime_zammad_close": "vikunja_zammad_close",
+        "zammad_leantime_close": "zammad_vikunja_close",
+    }
+    old_key = legacy.get(key, "")
+    wf_id = ids.get(key) or ids.get(old_key)
     if wf_id:
         result = api("PUT", f"workflows/{wf_id}", payload)
+        ids[key] = wf_id
+        if old_key:
+            ids.pop(old_key, None)
     else:
         result = api("POST", "workflows", payload)
         wf_id = result["id"]
@@ -71,7 +79,7 @@ def upsert_workflow(key: str, builder, ids: dict) -> str:
 
 
 def build_zammad_leantime_create() -> dict:
-    """New Zammad ticket → Leantime task on the ops-sync default project (Cloudigan Internal)."""
+    """New Zammad ticket → Leantime task on the untangle-sync default project (Cloudigan Internal)."""
     json_body = (
         "={{ JSON.stringify({ title: 'Ticket #' + $json.body.ticket.number + ': ' + ($json.body.ticket.title || ''), "
         "description: '<p><a href=\"https://support.cloudigan.net/#ticket/zoom/' + $json.body.ticket.id + '\">Zammad ticket #' + $json.body.ticket.number + '</a></p>'"
@@ -100,7 +108,7 @@ def build_zammad_leantime_create() -> dict:
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/tasks",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/tasks",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": json_body,
@@ -152,7 +160,7 @@ def build_leantime_zammad_close() -> dict:
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/tasks/sync-zammad",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/tasks/sync-zammad",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": "={{ JSON.stringify({}) }}",
@@ -205,7 +213,7 @@ return [{ json: { ticketId: ticket.id, ticketNumber: ticket.number } }];
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/tasks/complete-linked",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/tasks/complete-linked",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": "={{ JSON.stringify({ ticketId: $json.ticketId, ticketNumber: $json.ticketNumber }) }}",
@@ -226,142 +234,11 @@ return [{ json: { ticketId: ticket.id, ticketNumber: ticket.number } }];
     }
 
 
-def build_kimai_timer() -> dict:
-    token = os.environ.get("KIMAI_API_TOKEN", "")
-    if not token:
-        raise ValueError("KIMAI_API_TOKEN required for Kimai timer workflow")
-    kimai_code = f"""
-const body = $input.first().json.body || $input.first().json;
-const action = (body.action || 'status').toLowerCase();
-const base = 'https://time.cloudigan.net/api';
-const headers = {{
-  Authorization: 'Bearer {token}',
-  Accept: 'application/json',
-  'Content-Type': 'application/json',
-}};
-
-async function api(method, path, payload) {{
-  const opts = {{ method, url: base + path, headers, json: true }};
-  if (payload !== undefined) opts.body = payload;
-  return await this.helpers.httpRequest(opts);
-}}
-
-function localNow() {{
-  // Kimai expects naive local time in the user's timezone; n8n's container clock is UTC.
-  const parts = new Intl.DateTimeFormat('en-US', {{
-    timeZone: 'America/New_York', hourCycle: 'h23',
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-  }}).formatToParts(new Date());
-  const g = (t) => parts.find(p => p.type === t).value;
-  return `${{g('year')}}-${{g('month')}}-${{g('day')}}T${{g('hour')}}:${{g('minute')}}:${{g('second')}}`;
-}}
-
-async function findProject(name) {{
-  if (!name) return null;
-  const projects = await api.call(this, 'GET', '/projects?visible=1&size=50');
-  const list = Array.isArray(projects) ? projects : (projects.data || []);
-  return list.find(p => (p.name || '').toLowerCase().includes(String(name).toLowerCase())) || list[0] || null;
-}}
-
-async function findActivity(name, projectId) {{
-  const q = projectId ? `/activities?project=${{projectId}}&visible=1&size=50` : '/activities?visible=1&size=50';
-  const activities = await api.call(this, 'GET', q);
-  const list = Array.isArray(activities) ? activities : (activities.data || []);
-  if (name) {{
-    const hit = list.find(a => (a.name || '').toLowerCase().includes(String(name).toLowerCase()));
-    if (hit) return hit;
-  }}
-  return list[0] || null;
-}}
-
-try {{
-  const active = await api.call(this, 'GET', '/timesheets/active');
-  const running = Array.isArray(active) ? active[0] : (active?.id ? active : null);
-
-  if (action === 'status') {{
-    return [{{ json: {{ ok: true, action, running: running || null }} }}];
-  }}
-
-  if (action === 'stop') {{
-    if (!running?.id) {{
-      return [{{ json: {{ ok: true, action, message: 'No active timer' }} }}];
-    }}
-    const stopped = await api.call(this, 'PATCH', `/timesheets/${{running.id}}`, {{ end: localNow() }});
-    return [{{ json: {{ ok: true, action, stopped }} }}];
-  }}
-
-  if (action === 'start') {{
-    if (running?.id) {{
-      await api.call(this, 'PATCH', `/timesheets/${{running.id}}`, {{ end: localNow() }});
-    }}
-    const project = await findProject.call(this, body.project || body.customer || 'Cloudigan');
-    if (!project?.id) {{
-      return [{{ json: {{ ok: false, error: 'No Kimai project found — create one in time.cloudigan.net' }} }}];
-    }}
-    const activity = await findActivity.call(this, body.activity || 'General', project.id);
-    if (!activity?.id) {{
-      return [{{ json: {{ ok: false, error: 'No Kimai activity found for project' }} }}];
-    }}
-    const started = await api.call(this, 'POST', '/timesheets', {{
-      project: project.id,
-      activity: activity.id,
-      begin: localNow(),
-      description: body.description || '',
-    }});
-    return [{{ json: {{ ok: true, action, started, project: project.name, activity: activity.name }} }}];
-  }}
-
-  return [{{ json: {{ ok: false, error: `Unknown action: ${{action}}` }} }}];
-}} catch (err) {{
-  return [{{ json: {{ ok: false, error: err.message || String(err) }} }}];
-}}
-"""
-    return {
-        "name": "Ops Hub · Kimai Timer",
-        "nodes": [
-            {
-                "parameters": {"httpMethod": "POST", "path": "ops-kimai-timer", "responseMode": "responseNode", "options": {}},
-                "id": "webhook-kimai",
-                "name": "Webhook - Kimai Timer",
-                "type": "n8n-nodes-base.webhook",
-                "typeVersion": 2,
-                "position": [240, 300],
-                "webhookId": "ops-kimai-timer",
-            },
-            {
-                "parameters": {"jsCode": kimai_code},
-                "id": "kimai-logic",
-                "name": "Kimai Timer Logic",
-                "type": "n8n-nodes-base.code",
-                "typeVersion": 2,
-                "position": [520, 300],
-            },
-            {
-                "parameters": {
-                    "respondWith": "json",
-                    "responseBody": "={{ $json }}",
-                    "options": {},
-                },
-                "id": "kimai-response",
-                "name": "Webhook Response",
-                "type": "n8n-nodes-base.respondToWebhook",
-                "typeVersion": 1.1,
-                "position": [760, 300],
-            },
-        ],
-        "connections": {
-            "Webhook - Kimai Timer": {"main": [[{"node": "Kimai Timer Logic", "type": "main", "index": 0}]]},
-            "Kimai Timer Logic": {"main": [[{"node": "Webhook Response", "type": "main", "index": 0}]]},
-        },
-        "settings": {"executionOrder": "v1", "timezone": "America/New_York"},
-    }
-
-
-def build_ops_capture() -> dict:
+def build_untangle_capture() -> dict:
     parse_code = r"""
 const body = $input.first().json.body || $input.first().json;
-const destinations = body.destinations || ['leantime'];
-const createTask = destinations.includes('leantime') || destinations.includes('vikunja');
+const destinations = body.destinations || ['leantime_task'];
+const createTask = destinations.includes('leantime_task') || destinations.includes('vikunja');
 return [{
   json: {
     title: body.title || 'Untitled',
@@ -369,23 +246,23 @@ return [{
     due: body.due || null,
     create_task: createTask,
     project_id: body.project_id || null,
-    kimai: body.kimai || {},
+    leantime: body.leantime || {},
     calendar: body.calendar || 'google_personal',
     duration_minutes: body.duration_minutes || 60
   }
 }];
 """
     return {
-        "name": "Ops Hub · Quick Capture Router",
+        "name": "Untangle · Quick Capture Router",
         "nodes": [
             {
-                "parameters": {"httpMethod": "POST", "path": "ops-capture", "responseMode": "responseNode", "options": {}},
+                "parameters": {"httpMethod": "POST", "path": "untangle-capture", "responseMode": "responseNode", "options": {}},
                 "id": "webhook-capture",
                 "name": "Webhook - Ops Capture",
                 "type": "n8n-nodes-base.webhook",
                 "typeVersion": 2,
                 "position": [240, 300],
-                "webhookId": "ops-capture",
+                "webhookId": "untangle-capture",
             },
             {
                 "parameters": {"jsCode": parse_code},
@@ -411,7 +288,7 @@ return [{
                     },
                     "options": {},
                 },
-                "id": "if-vikunja",
+                "id": "if-leantime-task",
                 "name": "Create Leantime Task?",
                 "type": "n8n-nodes-base.if",
                 "typeVersion": 2,
@@ -420,7 +297,7 @@ return [{
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/tasks",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/tasks",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": "={{ JSON.stringify({ title: $json.title, description: $json.description, due: $json.due, projectId: $json.project_id }) }}",
@@ -466,7 +343,7 @@ return [{
     }
 
 
-OPS_SYNC_INTERNAL = os.environ.get("OPS_SYNC_INTERNAL_URL", "http://10.92.3.83:3002").rstrip("/")
+UNTANGLE_SYNC_INTERNAL = os.environ.get("UNTANGLE_SYNC_INTERNAL_URL", "http://10.92.3.83:3002").rstrip("/")
 
 
 def _ntfy_node(node_id: str, name: str, position: list[int]) -> dict:
@@ -480,7 +357,7 @@ def _ntfy_node(node_id: str, name: str, position: list[int]) -> dict:
                 "parameters": [
                     {"name": "Title", "value": "={{ $json.title }}"},
                     {"name": "Priority", "value": "={{ $json.priority || '3' }}"},
-                    {"name": "Click", "value": "={{ $json.click || '" + OPS_HUB_URL + "' }}"},
+                    {"name": "Click", "value": "={{ $json.click || '" + UNTANGLE_URL + "' }}"},
                 ]
             },
             "sendBody": True,
@@ -523,9 +400,9 @@ def _if_gt_zero(node_id: str, name: str, expr: str, position: list[int]) -> dict
 
 
 def build_morning_briefing() -> dict:
-    """07:00 ET: ops-sync composes the whole briefing (tasks, calendar, conflicts, Kimai, bills, optional LLM)."""
+    """07:00 ET: untangle-sync composes the whole briefing (tasks, calendar, conflicts, Leantime, bills, optional LLM)."""
     return {
-        "name": "Ops Hub · Morning Briefing",
+        "name": "Untangle · Morning Briefing",
         "nodes": [
             {
                 "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "0 7 * * *"}]}},
@@ -538,11 +415,11 @@ def build_morning_briefing() -> dict:
             {
                 "parameters": {
                     "method": "GET",
-                    "url": f"{OPS_SYNC_INTERNAL}/briefing/text",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/briefing/text",
                     "options": {"timeout": 90000},
                 },
                 "id": "fetch-briefing",
-                "name": "Compose Briefing (ops-sync)",
+                "name": "Compose Briefing (untangle-sync)",
                 "type": "n8n-nodes-base.httpRequest",
                 "typeVersion": 4.2,
                 "position": [480, 300],
@@ -550,8 +427,8 @@ def build_morning_briefing() -> dict:
             _ntfy_node("ntfy-push", "Push ntfy", [720, 300]),
         ],
         "connections": {
-            "Schedule 07:00 ET": {"main": [[{"node": "Compose Briefing (ops-sync)", "type": "main", "index": 0}]]},
-            "Compose Briefing (ops-sync)": {"main": [[{"node": "Push ntfy", "type": "main", "index": 0}]]},
+            "Schedule 07:00 ET": {"main": [[{"node": "Compose Briefing (untangle-sync)", "type": "main", "index": 0}]]},
+            "Compose Briefing (untangle-sync)": {"main": [[{"node": "Push ntfy", "type": "main", "index": 0}]]},
         },
         "settings": {
             "executionOrder": "v1",
@@ -565,7 +442,7 @@ def build_morning_briefing() -> dict:
 def build_time_gaps() -> dict:
     """17:30 (today) and 07:05 (yesterday's evening blocks): create Leantime tasks for unlogged client time; nudge only when new tasks were created."""
     return {
-        "name": "Ops Hub · Time Gaps",
+        "name": "Untangle · Time Gaps",
         "nodes": [
             {
                 "parameters": {
@@ -585,7 +462,7 @@ def build_time_gaps() -> dict:
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/timelog/tasks",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/timelog/tasks",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": "={{ JSON.stringify({ date: $now.hour < 12 ? 'yesterday' : 'today' }) }}",
@@ -610,9 +487,9 @@ def build_time_gaps() -> dict:
 
 
 def build_monthly_bills() -> dict:
-    """Daily 06:00: idempotently create Leantime tasks for bills in ops-sync/bills.json (this month + next); notify only when new tasks were created."""
+    """Daily 06:00: idempotently create Leantime tasks for bills in untangle-sync/bills.json (this month + next); notify only when new tasks were created."""
     return {
-        "name": "Ops Hub · Bill Reminders",
+        "name": "Untangle · Bill Reminders",
         "nodes": [
             {
                 "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "0 6 * * *"}]}},
@@ -625,7 +502,7 @@ def build_monthly_bills() -> dict:
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/bills/generate",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/bills/generate",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": "={{ JSON.stringify({}) }}",
@@ -650,30 +527,30 @@ def build_monthly_bills() -> dict:
 
 
 def build_new_client() -> dict:
-    """Webhook: create a Leantime client, project, and onboarding tasks via ops-sync."""
+    """Webhook: create a Leantime client, project, and onboarding tasks via untangle-sync."""
     return {
-        "name": "Ops Hub · New Client",
+        "name": "Untangle · New Client",
         "nodes": [
             {
-                "parameters": {"httpMethod": "POST", "path": "ops-new-client", "responseMode": "responseNode", "options": {}},
+                "parameters": {"httpMethod": "POST", "path": "untangle-new-client", "responseMode": "responseNode", "options": {}},
                 "id": "webhook-client",
                 "name": "Webhook - New Client",
                 "type": "n8n-nodes-base.webhook",
                 "typeVersion": 2,
                 "position": [240, 300],
-                "webhookId": "ops-new-client",
+                "webhookId": "untangle-new-client",
             },
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/clients/onboard",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/clients/onboard",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": "={{ JSON.stringify($json.body || $json) }}",
                     "options": {"timeout": 90000},
                 },
                 "id": "onboard-client",
-                "name": "Onboard Client (ops-sync)",
+                "name": "Onboard Client (untangle-sync)",
                 "type": "n8n-nodes-base.httpRequest",
                 "typeVersion": 4.2,
                 "position": [480, 300],
@@ -694,8 +571,8 @@ def build_new_client() -> dict:
             _ntfy_node("ntfy-client", "Push ntfy", [960, 480]),
         ],
         "connections": {
-            "Webhook - New Client": {"main": [[{"node": "Onboard Client (ops-sync)", "type": "main", "index": 0}]]},
-            "Onboard Client (ops-sync)": {
+            "Webhook - New Client": {"main": [[{"node": "Onboard Client (untangle-sync)", "type": "main", "index": 0}]]},
+            "Onboard Client (untangle-sync)": {
                 "main": [
                     [
                         {"node": "Webhook Response", "type": "main", "index": 0},
@@ -712,7 +589,7 @@ def build_new_client() -> dict:
 def build_alert_healer() -> dict:
     """Every 10 min: close Leantime + Zammad alert tickets whose Prometheus alert is no longer firing."""
     return {
-        "name": "Ops Hub · Alert Healer",
+        "name": "Untangle · Alert Healer",
         "nodes": [
             {
                 "parameters": {"rule": {"interval": [{"field": "minutes", "minutesInterval": 10}]}},
@@ -725,7 +602,7 @@ def build_alert_healer() -> dict:
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/alerts/heal",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/alerts/heal",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": "={{ JSON.stringify({}) }}",
@@ -752,7 +629,7 @@ def build_alert_healer() -> dict:
 def build_quota_alerts() -> dict:
     """Weekday 08:00: ntfy when a client is at/over purchased hours (snoozed 3 days per level)."""
     return {
-        "name": "Ops Hub · Hours Quota",
+        "name": "Untangle · Hours Quota",
         "nodes": [
             {
                 "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "0 8 * * 1-5"}]}},
@@ -765,7 +642,7 @@ def build_quota_alerts() -> dict:
             {
                 "parameters": {
                     "method": "POST",
-                    "url": f"{OPS_SYNC_INTERNAL}/quotas/alerts",
+                    "url": f"{UNTANGLE_SYNC_INTERNAL}/quotas/alerts",
                     "sendBody": True,
                     "specifyBody": "json",
                     "jsonBody": "={{ JSON.stringify({}) }}",
@@ -795,34 +672,27 @@ def main() -> None:
         sys.exit(1)
 
     ids = load_ids()
-    print("Deploying Ops Hub n8n workflows…")
+    print("Deploying Untangle n8n workflows…")
 
     api("PUT", f"workflows/{ZAMMAD_CREATE_WF}", build_zammad_leantime_create())
     api("POST", f"workflows/{ZAMMAD_CREATE_WF}/activate", {})
     print(f"  ✓ Zammad → Leantime Task Creation ({ZAMMAD_CREATE_WF})")
 
-    upsert_workflow("vikunja_zammad_close", build_leantime_zammad_close, ids)
-    upsert_workflow("zammad_vikunja_close", build_zammad_leantime_close, ids)
-    upsert_workflow("ops_capture", build_ops_capture, ids)
+    upsert_workflow("leantime_zammad_close", build_leantime_zammad_close, ids)
+    upsert_workflow("zammad_leantime_close", build_zammad_leantime_close, ids)
+    upsert_workflow("untangle_capture", build_untangle_capture, ids)
     upsert_workflow("morning_briefing", build_morning_briefing, ids)
     upsert_workflow("time_gaps", build_time_gaps, ids)
     upsert_workflow("monthly_bills", build_monthly_bills, ids)
     upsert_workflow("new_client", build_new_client, ids)
     upsert_workflow("quota_alerts", build_quota_alerts, ids)
     upsert_workflow("alert_healer", build_alert_healer, ids)
-    # Kimai timer needs Kimai credential in n8n — deploy skeleton only
-    if os.environ.get("KIMAI_API_TOKEN"):
-        upsert_workflow("kimai_timer", build_kimai_timer, ids)
-    else:
-        print("  ⚠ KIMAI_API_TOKEN not set — skip Kimai timer workflow (add token then re-run)")
-
     save_ids(ids)
     print("\nDone. Webhooks:")
     print("  POST https://flows.cloudigan.net/webhook/zammad-ticket")
     print("  POST https://flows.cloudigan.net/webhook/zammad-ticket-closed  (configure Zammad trigger)")
-    print("  POST https://flows.cloudigan.net/webhook/ops-capture")
-    print("  POST https://flows.cloudigan.net/webhook/ops-kimai-timer")
-    print("  POST https://flows.cloudigan.net/webhook/ops-new-client")
+    print("  POST https://flows.cloudigan.net/webhook/untangle-capture")
+    print("  POST https://flows.cloudigan.net/webhook/untangle-new-client")
 
 
 if __name__ == "__main__":

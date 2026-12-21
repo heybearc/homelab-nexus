@@ -36,27 +36,13 @@ python scripts/n8n-api-client.py test-connection
 
 ---
 
-### 2. Vikunja Task Management ✅
+### 2. Leantime Projects, Tasks, and Time ✅
 
-**Purpose:** Project and task tracking  
-**Endpoint:** `https://vikunja.cloudigan.net/api/v1`  
-**Authentication:** Bearer Token (Authorization header)
+**Purpose:** Projects, tasks, client work, and time tracking  
+**Endpoint:** `https://work.cloudigan.net`  
+**Authentication:** Leantime API key
 
-**Client:** `@/Users/cory/Projects/homelab-nexus/scripts/vikunja-api-client.py`  
-**Documentation:** `@/Users/cory/Projects/homelab-nexus/documentation/VIKUNJA-API-INTEGRATION.md`  
-**Workflow:** `@/Users/cory/Projects/homelab-nexus/.windsurf/workflows/vikunja-tasks.md`
-
-**Quick Test:**
-```bash
-python scripts/vikunja-api-client.py test-connection
-```
-
-**Capabilities:**
-- Project management
-- Task creation and tracking
-- Label organization
-- Search functionality
-- Priority and due date management
+Untangle and n8n write tasks here. Agent access uses the Leantime MCP server.
 
 ---
 
@@ -92,9 +78,9 @@ All API credentials are stored in `@/Users/cory/Projects/homelab-nexus/.env`:
 N8N_API_URL=https://flows.cloudigan.net/api/v1
 N8N_API_TOKEN=<jwt-token>
 
-# Vikunja Task Management
-VIKUNJA_API_URL=https://vikunja.cloudigan.net/api/v1
-VIKUNJA_API_TOKEN=tk_<token>
+# Leantime (projects, tasks, and time)
+LEANTIME_API_URL=https://work.cloudigan.net
+LEANTIME_API_KEY=
 
 # LibreTranslate API
 LIBRETRANSLATE_API_URL=https://libretranslate.cloudigan.net
@@ -110,29 +96,13 @@ LIBRETRANSLATE_API_KEY=<api-key>
 
 ## Integration Opportunities
 
-### n8n + Vikunja
+### n8n + Leantime
 
 **Automated Task Management:**
-1. Create Vikunja tasks from n8n workflow failures
-2. Auto-complete tasks when deployments succeed
+1. Create Leantime tasks from Zammad tickets
+2. Close the other side when a ticket or task completes
 3. Generate daily task summaries
 4. Create tasks from monitoring alerts
-
-**Example n8n → Vikunja Workflow:**
-```javascript
-// n8n HTTP Request to Vikunja
-{
-  "url": "https://vikunja.cloudigan.net/api/v1/projects/1/tasks",
-  "method": "PUT",
-  "headers": {
-    "Authorization": "Bearer {{$env.VIKUNJA_API_TOKEN}}"
-  },
-  "body": {
-    "title": "Workflow Failed: {{$workflow.name}}",
-    "priority": 4
-  }
-}
-```
 
 ### n8n + Homelab Infrastructure
 
@@ -143,7 +113,7 @@ LIBRETRANSLATE_API_KEY=<api-key>
 4. SSL certificate renewal checks
 5. Netbox IPAM sync
 
-### Vikunja + Homelab Operations
+### Leantime + Homelab Operations
 
 **Task Tracking:**
 1. Infrastructure maintenance schedules
@@ -163,7 +133,7 @@ LIBRETRANSLATE_API_KEY=<api-key>
 
 ### Combined Integrations
 
-**n8n + Vikunja + LibreTranslate:**
+**n8n + Leantime + LibreTranslate:**
 1. Create tasks in multiple languages
 2. Translate workflow outputs
 3. Multi-language alert notifications
@@ -177,9 +147,6 @@ LIBRETRANSLATE_API_KEY=<api-key>
 ```bash
 # n8n
 python scripts/n8n-api-client.py test-connection
-
-# Vikunja
-python scripts/vikunja-api-client.py test-connection
 
 # LibreTranslate
 python scripts/libretranslate-api-client.py test-connection
@@ -197,18 +164,6 @@ python scripts/n8n-api-client.py activate-workflow <id>
 
 # View templates
 python scripts/n8n-workflow-examples.py
-```
-
-**Vikunja:**
-```bash
-# List projects
-python scripts/vikunja-api-client.py list-projects
-
-# List tasks
-python scripts/vikunja-api-client.py list-tasks
-
-# Create task
-python scripts/vikunja-api-client.py create-task <project-id> "Task title"
 ```
 
 **LibreTranslate:**
@@ -236,16 +191,6 @@ workflows = client.list_workflows()
 client.activate_workflow('workflow-id')
 ```
 
-### Vikunja Example
-```python
-from scripts.vikunja_api_client import VikunjaClient
-
-client = VikunjaClient()
-projects = client.list_projects()
-task = client.create_task(1, "Deploy CT200")
-client.complete_task(task['id'])
-```
-
 ### LibreTranslate Example
 ```python
 from scripts.libretranslate_api_client import LibreTranslateClient
@@ -262,20 +207,16 @@ print(result['translatedText'])  # "Hola mundo"
 ### Scripts
 - `@/Users/cory/Projects/homelab-nexus/scripts/n8n-api-client.py`
 - `@/Users/cory/Projects/homelab-nexus/scripts/n8n-workflow-examples.py`
-- `@/Users/cory/Projects/homelab-nexus/scripts/vikunja-api-client.py`
 - `@/Users/cory/Projects/homelab-nexus/scripts/libretranslate-api-client.py`
 
 ### Documentation
 - `@/Users/cory/Projects/homelab-nexus/documentation/N8N-API-INTEGRATION.md`
 - `@/Users/cory/Projects/homelab-nexus/documentation/N8N-SETUP-COMPLETE.md`
-- `@/Users/cory/Projects/homelab-nexus/documentation/VIKUNJA-API-INTEGRATION.md`
-- `@/Users/cory/Projects/homelab-nexus/documentation/VIKUNJA-SETUP-COMPLETE.md`
 - `@/Users/cory/Projects/homelab-nexus/documentation/LIBRETRANSLATE-API-INTEGRATION.md`
 - `@/Users/cory/Projects/homelab-nexus/documentation/API-INTEGRATIONS-SUMMARY.md`
 
 ### Workflows
 - `@/Users/cory/Projects/homelab-nexus/.windsurf/workflows/n8n-automation.md`
-- `@/Users/cory/Projects/homelab-nexus/.windsurf/workflows/vikunja-tasks.md`
 
 ### Configuration
 - `@/Users/cory/Projects/homelab-nexus/.env` (updated)
@@ -293,7 +234,6 @@ print(result['translatedText'])  # "Hola mundo"
 1. **Test Connections**
    ```bash
    python scripts/n8n-api-client.py test-connection
-   python scripts/vikunja-api-client.py test-connection
    ```
 
 2. **Explore n8n Workflows**
@@ -302,15 +242,9 @@ print(result['translatedText'])  # "Hola mundo"
    python scripts/n8n-workflow-examples.py
    ```
 
-3. **Set Up Vikunja Projects**
-   ```bash
-   python scripts/vikunja-api-client.py create-project "Homelab Infrastructure"
-   python scripts/vikunja-api-client.py list-projects
-   ```
-
-4. **Create Integration Workflows**
-   - n8n workflow to create Vikunja tasks
-   - Monitoring alerts → Vikunja tasks
+3. **Create Integration Workflows**
+   - n8n workflow to create Leantime tasks
+   - Monitoring alerts → Leantime tasks
    - Deployment automation with task tracking
 
 ---
@@ -318,7 +252,7 @@ print(result['translatedText'])  # "Hola mundo"
 ## Support & Documentation
 
 - **n8n API Docs:** https://docs.n8n.io/api/
-- **Vikunja API Docs:** https://vikunja.io/docs/api-documentation/
+- **Leantime:** https://work.cloudigan.net
 - **Local Docs:** See individual integration documentation files
 
 ---
@@ -329,9 +263,9 @@ print(result['translatedText'])  # "Hola mundo"
 
 You now have:
 - **n8n** for workflow automation and orchestration
-- **Vikunja** for task and project management
+- **Leantime** for projects, tasks, and time
 - **LibreTranslate** for multi-language translation
-- Python clients for all APIs
+- Python clients for n8n and LibreTranslate
 - CLI tools for common operations
 - Integration opportunities between systems
 - Comprehensive documentation

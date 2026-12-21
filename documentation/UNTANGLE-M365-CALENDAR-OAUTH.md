@@ -1,13 +1,13 @@
-# Ops Hub — Microsoft Calendar OAuth (delegated)
+# Untangle — Microsoft Calendar OAuth (delegated)
 
 Use a **separate** Entra app from the cloudigan-api mail daemon. That app uses **application** permissions (`Mail.Send`); calendar sync needs **delegated** `Calendars.Read` with user sign-in.
 
 ## 1. Register app (Cloudigan tenant)
 
 1. [Azure Portal](https://portal.azure.com) → **Entra ID** → **App registrations** → **New registration**
-2. **Name:** `Ops Hub Calendar`
+2. **Name:** `Untangle Calendar`
 3. **Supported account types:** **Accounts in any organizational directory** (multitenant)
-4. **Redirect URI:** Web → `https://ops.cloudigan.net/api/auth/microsoft/callback`
+4. **Redirect URI:** Web → `https://untangle.cloudigan.net/api/auth/microsoft/callback`
 5. Register
 
 Copy **Application (client) ID** and **Directory (tenant) ID**.
@@ -34,23 +34,23 @@ Other tenants (Thrive, Bethel, JW Pub) require **user consent** on first sign-in
 ## 4. Homelab `.env`
 
 ```bash
-M365_CLIENT_ID=<ops-hub-calendar-app-client-id>
+M365_CLIENT_ID=<untangle-calendar-app-client-id>
 M365_TENANT_ID=<cloudigan-tenant-id>
 M365_CLIENT_SECRET=<secret>
-M365_CALENDAR_REDIRECT_URI=https://ops.cloudigan.net/api/auth/microsoft/callback
-OPS_SYNC_DATA=/opt/ops-sync/data
+M365_CALENDAR_REDIRECT_URI=https://untangle.cloudigan.net/api/auth/microsoft/callback
+UNTANGLE_SYNC_DATA=/opt/untangle-sync/data
 ```
 
-Redeploy: `./scripts/ops/bootstrap-ops-stack.sh`
+Redeploy: `./scripts/ops/bootstrap-untangle.sh`
 
 ## 5. Connect accounts
 
-1. Open https://ops.cloudigan.net
+1. Open https://untangle.cloudigan.net
 2. **Microsoft calendars** → **Connect Thrive work** (or Cloudigan / Bethel / JW Pub)
 3. Sign in with that org’s account (e.g. `callen@thrivenextgen.com`)
 4. Accept consent if prompted
 
-Tokens are stored in `ops-sync/data/microsoft-accounts.json` (not in git).
+Tokens are stored in `untangle-sync/data/microsoft-accounts.json` (not in git).
 
 ## Troubleshooting
 
@@ -60,8 +60,8 @@ Tokens are stored in `ops-sync/data/microsoft-accounts.json` (not in git).
 | `AADSTS700016` app not found in tenant | Normal for multitenant — user must complete consent flow |
 | `invalid_client` | Wrong secret or client ID in `.env` |
 | `redirect_uri mismatch` | Redirect URI in Entra must match `M365_CALENDAR_REDIRECT_URI` exactly |
-| Connected but no events | Check ops-sync logs: `pm2 logs ops-sync` |
+| Connected but no events | Check untangle-sync logs: `pm2 logs untangle-sync` |
 
 ## Thrive locked-down tenants
 
-If Thrive blocks third-party apps entirely, OAuth will fail at consent. Use the Mac calendar bridge: Calendar.app already has the Thrive account, and `scripts/install-apple-calendar-bridge.sh` in the ops-hub repo pushes that calendar to Ops Hub every 15 minutes (`lifeArea: thrive`). Subscribe Ops Hub ICS into Thrive Outlook only if you want the merged calendar inside Outlook; the work calendar itself stays native.
+If Thrive blocks third-party apps entirely, OAuth will fail at consent. Use the Mac calendar bridge: Calendar.app already has the Thrive account, and `scripts/install-apple-calendar-bridge.sh` in the untangle repo pushes that calendar to Untangle every 15 minutes (`lifeArea: thrive`). Subscribe Untangle ICS into Thrive Outlook only if you want the merged calendar inside Outlook; the work calendar itself stays native.

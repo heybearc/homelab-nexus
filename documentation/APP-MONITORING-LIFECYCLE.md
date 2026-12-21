@@ -22,7 +22,7 @@ apps-registry.yaml
 1. Prometheus fires alert (only targets with label `monitor: "true"` affect `ContainerDown`)
 2. Alertmanager routes:
    - **watchdog** — `ContainerDown` / `BotContainerDown` → auto-restart LXC (CT150:9099)
-   - **n8n-webhook** — all alerts → Zammad/Vikunja workflow
+   - **n8n-webhook** — all alerts → Zammad/Leantime workflow
    - **email-cory** — default HTML email
    - **postgresql-failover** — `action: failover` → Semaphore (CT150:9098)
 
@@ -167,12 +167,12 @@ Watchdog auto-restarts do not notify Zammad directly — when the container reco
 
 ### Why leftovers pile up (fixed 2026-09-03)
 
-Zammad's `/tickets/search` returns a **JSON array**, not `{ tickets_count, tickets }`. The n8n "Has Open Ticket?" check used `$json.tickets_count`, which is always 0 on an array — so **resolved alerts never closed support tickets**, and Vikunja tasks were never completed at all.
+Zammad's `/tickets/search` returns a **JSON array**, not `{ tickets_count, tickets }`. The n8n "Has Open Ticket?" check used `$json.tickets_count`, which is always 0 on an array — so **resolved alerts never closed support tickets**, and the linked tasks were never completed at all.
 
 Fixes:
 - n8n search nodes now count `Array.isArray($json) ? $json.length : …`
-- **Ops Hub · Alert Healer** (every 10 min) asks Prometheus `/api/v1/alerts` what is still firing, then closes matching Vikunja Inbox tasks **and** Zammad tickets whose title is `[CRITICAL|WARNING] AlertName: instance`. That is the validation path: we do not trust the webhook alone.
-- Ops Hub **Monitoring alerts** card shows recovered vs still-firing, with a manual **Close recovered** button.
+- **Untangle · Alert Healer** (every 10 min) asks Prometheus `/api/v1/alerts` what is still firing, then closes matching Leantime tasks **and** Zammad tickets whose title is `[CRITICAL|WARNING] AlertName: instance`. That is the validation path: we do not trust the webhook alone.
+- Untangle **Monitoring alerts** card shows recovered vs still-firing, with a manual **Close recovered** button.
 
 ```bash
 curl -s http://10.92.3.83:3002/alerts          # dry run

@@ -65,7 +65,7 @@
    - Auto-create tickets on service down
    - 28 monitors configured
 
-2. **Zammad → Vikunja** (ID: 6mcHbtq1wHF8dzBe)
+2. **Zammad → Leantime** (ID: 6mcHbtq1wHF8dzBe)
    - Auto-create tasks from tickets
    - Active on all new tickets
 
@@ -136,7 +136,7 @@ Backup Script → n8n Webhook → Check Success → Alert if Failed
 - Modify backup scripts to POST to n8n webhook
 - n8n checks exit code and output
 - Create Zammad ticket on failure
-- Log to BookStack
+- Log to Leantime
 
 ---
 
@@ -181,7 +181,7 @@ Request → Approval → Deploy Container → Configure → Test → Document
 - Manager approval step
 - Run deploy-proxmox-container.yml
 - Wait for service to be healthy
-- Create BookStack documentation page
+- Create Leantime documentation page
 - Send completion notification
 
 ---
@@ -250,9 +250,8 @@ Stripe Payment → Create CRM Record → Deploy Resources → Setup Access → N
 - Stripe webhook trigger
 - Create Twenty CRM record
 - Deploy client containers (if needed)
-- Create BookStack workspace
-- Create Plane project
 - Setup Zammad category
+- Create Leantime client
 - Send welcome email
 
 ---
@@ -270,7 +269,7 @@ Alert → Create Incident → Run Diagnostics → Attempt Remediation → Escala
 - Create Zammad incident ticket
 - Run health-check.yml
 - Attempt auto-remediation
-- Create Vikunja task
+- Create Leantime task
 - Notify on-call team
 
 ---
@@ -352,7 +351,7 @@ Alert → Create Incident → Run Diagnostics → Attempt Remediation → Escala
 2. Call Semaphore API to create task
 3. Poll for task completion (max 10 min)
 4. Return results with task ID and logs
-5. Log execution to BookStack
+5. Log execution to Leantime
 
 **Response:**
 ```json
@@ -381,9 +380,9 @@ Alert → Create Incident → Run Diagnostics → Attempt Remediation → Escala
 - IP whitelist for sensitive workflows
 
 **Audit Trail:**
-- All executions logged to BookStack
+- All executions logged to Leantime
 - Zammad tickets for major changes
-- Vikunja tasks for tracking
+- Leantime tasks for tracking
 
 ---
 

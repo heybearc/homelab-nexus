@@ -147,7 +147,7 @@ curl -H "X-N8N-API-KEY: <token>" \
 
 4. **User Onboarding** (MSP Platform)
    - Trigger: New customer signup
-   - Actions: Create accounts in Plane, Twenty, Zammad, etc.
+   - Actions: Create accounts in Leantime, Zammad, etc.
 
 5. **SSL Certificate Renewal**
    - Trigger: Certificate expiry check

@@ -26,22 +26,22 @@
 
 ---
 
-### **2. Zammad → Vikunja Task Creation**
+### **2. Zammad → Leantime Task Creation**
 
 **ID:** `6mcHbtq1wHF8dzBe`  
 **Status:** ✅ Active  
 **Webhook:** `https://flows.cloudigan.net/webhook/zammad-ticket`
 
 **What it does:**
-- Automatically creates Vikunja tasks when new Zammad tickets are created
+- Automatically creates Leantime tasks when new Zammad tickets are created
 - Includes ticket link, customer info, priority, full description
-- Tasks created in Inbox project
+- Tasks created on Cloudigan Internal
 
 **Test Results:**
 - ✅ Test task #43 created from ticket #29011
 - ✅ Zammad webhook and trigger configured
 
-**Documentation:** [N8N-ZAMMAD-VIKUNJA-COMPLETE.md](./N8N-ZAMMAD-VIKUNJA-COMPLETE.md)
+**Documentation:** [UNTANGLE-DEPLOYMENT.md](./UNTANGLE-DEPLOYMENT.md)
 
 ---
 
@@ -138,10 +138,8 @@ Response: "Container deployed at 10.92.3.99"
 **What it would do:**
 - Trigger on Stripe payment
 - Create Twenty CRM record
-- Create BookStack workspace
-- Create Plane project
 - Setup Zammad category
-- Create Kimai client
+- Create Leantime client
 - Send welcome email
 
 **Benefits:**
@@ -247,7 +245,7 @@ Response: "Container deployed at 10.92.3.99"
 **Completed:**
 - [Automation Audit & Opportunities](./AUTOMATION-AUDIT-N8N-OPPORTUNITIES.md)
 - [Uptime Kuma → Zammad Workflow](./N8N-UPTIME-KUMA-ZAMMAD-COMPLETE.md)
-- [Zammad → Vikunja Workflow](./N8N-ZAMMAD-VIKUNJA-COMPLETE.md)
+- [Untangle deployment](./UNTANGLE-DEPLOYMENT.md)
 - [n8n API Integration](./N8N-API-INTEGRATION.md)
 
 **References:**

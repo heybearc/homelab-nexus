@@ -78,6 +78,7 @@ done
 # --- public production URLs ---
 add_http "FactorPoint Production (Public)" "https://factorpoint.io" 1 '["200-299","307"]'
 add_http "Chapter Hub (Public)" "https://hub.cloudigan.net"
+add_http "Untangle (Public)" "https://untangle.cloudigan.net"
 add_http "HHV Blue (Internal Health)" "http://10.92.3.98:3001/health"
 add_http "Cloudigan API (Public)" "https://api.cloudigan.net/health"
 add_http "Cloudigan Mail (Public)" "https://mail.cloudigan.net/health"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Copy M365 app credentials into homelab .env and redeploy ops-stack.
-# You must still add delegated Calendars.Read + redirect URI in Entra — see documentation/OPS-HUB-M365-CALENDAR-OAUTH.md
+# Copy M365 app credentials into homelab .env and redeploy untangle.
+# You must still add delegated Calendars.Read + redirect URI in Entra — see documentation/UNTANGLE-M365-CALENDAR-OAUTH.md
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -33,10 +33,10 @@ done
 rm -f "$ENV_FILE.bak"
 
 if ! grep -q '^M365_CALENDAR_REDIRECT_URI=' "$ENV_FILE"; then
-  echo "M365_CALENDAR_REDIRECT_URI=https://ops.cloudigan.net/api/auth/microsoft/callback" >> "$ENV_FILE"
+  echo "M365_CALENDAR_REDIRECT_URI=https://untangle.cloudigan.net/api/auth/microsoft/callback" >> "$ENV_FILE"
 fi
-if ! grep -q '^OPS_SYNC_DATA=' "$ENV_FILE"; then
-  echo "OPS_SYNC_DATA=/opt/ops-sync/data" >> "$ENV_FILE"
+if ! grep -q '^UNTANGLE_SYNC_DATA=' "$ENV_FILE"; then
+  echo "UNTANGLE_SYNC_DATA=/opt/untangle-sync/data" >> "$ENV_FILE"
 fi
 
 echo ""
@@ -44,12 +44,12 @@ echo "✓ Updated $ENV_FILE with M365 credentials"
 echo ""
 echo "IMPORTANT — Entra portal (required before Connect works):"
 echo "  1. App registration used by cloudigan-api is SINGLE-TENANT (Cloudigan only)."
-echo "     For Thrive/Bethel/JW Pub, create a NEW multitenant app: Ops Hub Calendar"
-echo "  2. Add redirect URI: https://ops.cloudigan.net/api/auth/microsoft/callback"
+echo "     For Thrive/Bethel/JW Pub, create a NEW multitenant app: Untangle Calendar"
+echo "  2. Add redirect URI: https://untangle.cloudigan.net/api/auth/microsoft/callback"
 echo "  3. Add delegated permissions: Calendars.Read, User.Read"
 echo "  4. Grant admin consent (Cloudigan)"
 echo ""
-read -r -p "Redeploy ops-stack now? [y/N] " ans
+read -r -p "Redeploy untangle now? [y/N] " ans
 if [[ "${ans,,}" == "y" || "${ans,,}" == "yes" ]]; then
-  "$ROOT/scripts/ops/bootstrap-ops-stack.sh"
+  "$ROOT/scripts/ops/bootstrap-untangle.sh"
 fi

@@ -1,0 +1,9 @@
+---
+- name: Configure NPM proxy hosts for Untangle
+  ansible.builtin.include_tasks: configure-untangle-npm-host.yml
+  vars:
+    ops_npm_domain: "{{ item.domain }}"
+    ops_npm_forward_port: "{{ item.port }}"
+  loop:
+    - { domain: "{{ untangle_domain }}", port: "{{ untangle_port }}" }
+    - { domain: "{{ untangle_ntfy_domain }}", port: "{{ untangle_ntfy_port }}" }

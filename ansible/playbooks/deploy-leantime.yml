@@ -84,4 +84,4 @@
         msg:
           - "Leantime CT{{ leantime_ctid }} is at http://{{ leantime_ip }}:{{ leantime_port }}"
           - "Public URL https://{{ leantime_domain }}"
-          - "Kimai, Vikunja, and Plane stay up until their data is moved."
+          - "Leantime is the desk for projects, tasks, and time."

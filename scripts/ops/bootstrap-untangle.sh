@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Bootstrap Ops Hub stack on Proxmox LXC CT202 @ 10.92.3.83
-# Run from Mac: ./scripts/ops/bootstrap-ops-stack.sh
+# Bootstrap Untangle stack on Proxmox LXC CT202 @ 10.92.3.83
+# Run from Mac: ./scripts/ops/bootstrap-untangle.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SSH_CONFIG="$ROOT/.cloudy-work/ssh_config_master.conf"
-OPS_HUB_ROOT="${OPS_HUB_ROOT:-$HOME/Projects/ops-hub}"
-OPS_HUB_REPO="${OPS_HUB_REPO:-https://github.com/heybearc/ops-hub.git}"
+UNTANGLE_ROOT="${UNTANGLE_ROOT:-$HOME/Projects/untangle}"
+UNTANGLE_REPO="${UNTANGLE_REPO:-https://github.com/heybearc/untangle.git}"
 CTID=202
-HOSTNAME=ops-stack
+HOSTNAME=untangle
 IP=10.92.3.83
 GATEWAY=10.92.3.1
 BRIDGE=vmbr0923
@@ -17,7 +17,7 @@ TEMPLATE=local:vztmpl/ubuntu-22.04-standard_22.04-1_amd64.tar.zst
 
 ssh_prox() { ssh -F "$SSH_CONFIG" prox "$@"; }
 
-echo "=== Ops Stack bootstrap (CT${CTID} ${IP}) ==="
+echo "=== Untangle bootstrap (CT${CTID} ${IP}) ==="
 
 if ! ssh_prox "test -f /etc/pve/lxc/${CTID}.conf"; then
   echo "Creating LXC ${CTID}…"
@@ -56,31 +56,31 @@ if ! command -v node >/dev/null; then
   apt-get install -y -qq nodejs
 fi
 npm install -g pm2
-mkdir -p /opt/ops-hub /opt/ops-sync /opt/ntfy
+mkdir -p /opt/untangle /opt/untangle-sync /opt/ntfy
 REMOTE
 
-if [[ ! -d "$OPS_HUB_ROOT/ops-hub" || ! -d "$OPS_HUB_ROOT/ops-sync" ]]; then
-  echo "Ops Hub source not found at $OPS_HUB_ROOT — cloning ${OPS_HUB_REPO}"
-  git clone "$OPS_HUB_REPO" "$OPS_HUB_ROOT"
+if [[ ! -d "$UNTANGLE_ROOT/untangle" || ! -d "$UNTANGLE_ROOT/untangle-sync" ]]; then
+  echo "Untangle source not found at $UNTANGLE_ROOT — cloning ${UNTANGLE_REPO}"
+  git clone "$UNTANGLE_REPO" "$UNTANGLE_ROOT"
 fi
 
-echo "Syncing ops-hub and ops-sync from $OPS_HUB_ROOT…"
+echo "Syncing untangle and untangle-sync from $UNTANGLE_ROOT…"
 rsync -az --delete --exclude node_modules --exclude .next \
   -e "ssh -F $SSH_CONFIG" \
-  "$OPS_HUB_ROOT/ops-hub/" "root@${IP}:/opt/ops-hub/"
+  "$UNTANGLE_ROOT/untangle/" "root@${IP}:/opt/untangle/"
 rsync -az --delete --exclude node_modules --exclude data \
   -e "ssh -F $SSH_CONFIG" \
-  "$OPS_HUB_ROOT/ops-sync/" "root@${IP}:/opt/ops-sync/"
-ssh -F "$SSH_CONFIG" "root@${IP}" "mkdir -p /opt/ops-sync/data"
+  "$UNTANGLE_ROOT/untangle-sync/" "root@${IP}:/opt/untangle-sync/"
+ssh -F "$SSH_CONFIG" "root@${IP}" "mkdir -p /opt/untangle-sync/data"
 
 if [[ -f "$ROOT/.env" ]]; then
-  echo "Writing /opt/ops-hub/.env…"
-  grep -E '^(VIKUNJA|KIMAI|NTFY|OPS_|N8N_OPS|GOOGLE_|M365_)' "$ROOT/.env" > /tmp/ops-hub.env || true
-  echo "OPS_SYNC_DATA=/opt/ops-sync/data" >> /tmp/ops-hub.env
-  scp -F "$SSH_CONFIG" /tmp/ops-hub.env "root@${IP}:/opt/ops-hub/.env"
-  grep -E '^(M365_|GOOGLE_|KIMAI_|VIKUNJA_|NTFY_|OPS_|ANTHROPIC_|OPENAI_|OLLAMA_|ZAMMAD_|PROMETHEUS_)' "$ROOT/.env" > /tmp/ops-sync.env || true
-  echo "OPS_SYNC_DATA=/opt/ops-sync/data" >> /tmp/ops-sync.env
-  scp -F "$SSH_CONFIG" /tmp/ops-sync.env "root@${IP}:/opt/ops-sync/.env"
+  echo "Writing /opt/untangle/.env…"
+  grep -E '^(LEANTIME|NTFY|OPS_|UNTANGLE_|N8N_OPS|N8N_UNTANGLE_|GOOGLE_|M365_|DATABASE_URL|NEXTAUTH_)' "$ROOT/.env" > /tmp/untangle.env || true
+  echo "UNTANGLE_SYNC_DATA=/opt/untangle-sync/data" >> /tmp/untangle.env
+  scp -F "$SSH_CONFIG" /tmp/untangle.env "root@${IP}:/opt/untangle/.env"
+  grep -E '^(M365_|GOOGLE_|LEANTIME_|NTFY_|OPS_|UNTANGLE_|ANTHROPIC_|OPENAI_|OLLAMA_|ZAMMAD_|PROMETHEUS_)' "$ROOT/.env" > /tmp/untangle-sync.env || true
+  echo "UNTANGLE_SYNC_DATA=/opt/untangle-sync/data" >> /tmp/untangle-sync.env
+  scp -F "$SSH_CONFIG" /tmp/untangle-sync.env "root@${IP}:/opt/untangle-sync/.env"
 fi
 
 echo "Starting ntfy…"
@@ -111,17 +111,17 @@ REMOTE
 echo "Building and starting apps…"
 ssh -F "$SSH_CONFIG" "root@${IP}" bash -s <<'REMOTE'
 set -euo pipefail
-cd /opt/ops-sync && npm install --omit=dev
-cd /opt/ops-hub && npm install && npm run build
-pm2 delete ops-sync ops-hub 2>/dev/null || true
-pm2 start /opt/ops-sync/server.js --name ops-sync
-cd /opt/ops-hub && pm2 start npm --name ops-hub -- start
+cd /opt/untangle-sync && npm install --omit=dev
+cd /opt/untangle && npm install && npm run build
+pm2 delete untangle-sync untangle 2>/dev/null || true
+pm2 start /opt/untangle-sync/server.js --name untangle-sync
+cd /opt/untangle && pm2 start npm --name untangle -- start
 pm2 save
 pm2 startup systemd -u root --hp /root | tail -1 | bash || true
 REMOTE
 
 echo ""
-echo "✓ Ops stack running at http://${IP}:3001 (ops-hub), :3002 (ops-sync), :8080 (ntfy)"
-echo "Next: NPM → ops.cloudigan.net → ${IP}:3001, push.cloudigan.net → ${IP}:8080"
-echo "      Technitium A records for ops.cloudigan.net and push.cloudigan.net → 10.92.3.3"
+echo "✓ Untangle running at http://${IP}:3001 (untangle), :3002 (untangle-sync), :8080 (ntfy)"
+echo "Next: NPM → untangle.cloudigan.net → ${IP}:3001, push.cloudigan.net → ${IP}:8080"
+echo "      Technitium A records for untangle.cloudigan.net and push.cloudigan.net → 10.92.3.3"
 echo "      ./scripts/ops/setup-zammad-close-trigger.sh (needs ZAMMAD_API_TOKEN)"

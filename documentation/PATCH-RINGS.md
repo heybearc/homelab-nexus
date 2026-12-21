@@ -78,9 +78,8 @@ Each group is one evening. Reboot that container after apt. Confirm the service 
 
 | Group | Containers | Why this group |
 |---|---|---|
-| Media tools | Readarr 120, Radarr 124, Sonarr 125, SABnzbd 127, Calibre-Web 129, BookStack 130 | Reboot is local. No DNS or GPU. |
-| Business apps | Kimai 111, NetBox 141, Uptime Kuma 153, LibreNMS 152, Vikunja 189, Plane 184, Zammad 186, Ops Hub 202 | User-facing, but not the edge. |
-| Identity | Authentik 170 alone | Login path. |
+| Media tools | Readarr 120, Radarr 124, Sonarr 125, SABnzbd 127, Calibre-Web 129 | Reboot is local. No DNS or GPU. |
+| Business apps | Leantime 206, NetBox 141, Uptime Kuma 153, LibreNMS 152, Zammad 186, Untangle 202 | User-facing, but not the edge. |
 | Automation | n8n 188 alone, run from prox1, not from the n8n workflow | The scheduler cannot patch itself. |
 | Edge | AdGuard 140, Technitium 145, NPM 121, then Omada 142 | DNS and HTTPS one at a time. Omada apt does not change the pinned image `mbentley/omada-controller:6.3.0.45`. |
 | Data and lab | Redis 192, qa-01 115, Ansible 183, chapter-hub-dev 119, monitoring 150 | Redis is shared. Monitoring 150 is the Postgres watchdog host. |
@@ -94,7 +93,7 @@ Checked 2026-10-06. All three nodes are `pve-manager/9.2.20`, kernel `7.0.14-17-
 
 | Node | Pending `upgrade` | Reboot order |
 |---|---|---|
-| prox2 | 38 | First. No GPU. Move live guests (Mail blue CT196, Chapter Hub blue CT193, AdGuard, Authentik, Vaultwarden blue, Omada) or accept their restart. |
+| prox2 | 38 | First. No GPU. Move live guests (Mail blue CT196, Chapter Hub blue CT193, AdGuard, Vaultwarden blue, Omada) or accept their restart. |
 | prox3 | 38 | Second. Live HAProxy CT136 is here. Finish the HAProxy window first so CT139 can hold the VIP. |
 | prox1 | 53, including `pve-manager`. NVIDIA and a new kernel were not in this `upgrade` set. | Last. Postgres primary and the RTX 2080 SUPER are here. |
 

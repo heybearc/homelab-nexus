@@ -60,10 +60,10 @@ Thumbs.db
 dumps/
 backups/
 
-# Node / Ops Hub
+# Node / Untangle
 node_modules/
 .next/
-ops-sync/data/
+untangle-sync/data/
 *.tsbuildinfo
 
 # Local install media and brand dumps (multi-GB ISOs / vendor packages)
