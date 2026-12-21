@@ -144,7 +144,7 @@ Located in `scripts/zammad/scripts/` (requires `ZAMMAD_API_TOKEN` in the environ
 - **Method:** Docker Compose (`docker-compose pull && docker-compose up -d`)
 - **Frequency:** Monthly or as needed for security patches
 - **Testing:** Test in staging before production
-- **Brand:** After a compose recreate, re-run `ansible/zammad-brand/apply.sh` on CT186 so the Cloudigan logo, favicon, and colors stay mounted. Product name is Cloudigan Support. Organization is Cloudigan IT Solutions.
+- **Brand:** After a compose recreate, re-run `ansible/zammad-brand/apply.sh` on CT186 so the Cloudigan logo, gear favicon, and colors stay mounted. Product name is Cloudigan Support. Organization is Cloudigan IT Solutions.
 
 ### Monitoring
 - **Container:** Monitored via Prometheus/Grafana

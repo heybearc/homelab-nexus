@@ -44,5 +44,6 @@ else:
 PY
 
 cd /opt/zammad
-docker compose up -d zammad-nginx
+# Recreate nginx so the zammad.conf file bind-mount picks up the new inode.
+docker compose up -d --force-recreate zammad-nginx
 docker compose exec -T zammad-nginx nginx -t
