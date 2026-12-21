@@ -1,0 +1,75 @@
+groups:
+  - name: windows_server_alerts
+    interval: 30s
+    rules:
+      - alert: WindowsServerDown
+        expr: up{job="windows-servers"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: infrastructure
+        annotations:
+          summary: "Windows Server {{ $labels.instance }} is down"
+          description: "{{ $labels.instance }} has been unreachable for more than 2 minutes."
+
+      - alert: WindowsHighCPU
+        expr: 100 - (avg by (instance) (rate(windows_cpu_time_total{mode="idle"}[5m])) * 100) > 85
+        for: 5m
+        labels:
+          severity: warning
+          service: infrastructure
+        annotations:
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage is {{ $value | humanize }}% on {{ $labels.instance }}"
+
+      - alert: WindowsHighMemory
+        expr: 100 * (1 - (windows_os_physical_memory_free_bytes / windows_cs_physical_memory_bytes)) > 90
+        for: 5m
+        labels:
+          severity: warning
+          service: infrastructure
+        annotations:
+          summary: "High memory usage on {{ $labels.instance }}"
+          description: "Memory usage is {{ $value | humanize }}% on {{ $labels.instance }}"
+
+      - alert: WindowsLowDiskSpace
+        expr: 100 * (windows_logical_disk_free_bytes / windows_logical_disk_size_bytes) < 10
+        for: 5m
+        labels:
+          severity: warning
+          service: infrastructure
+        annotations:
+          summary: "Low disk space on {{ $labels.instance }}"
+          description: "Disk {{ $labels.volume }} has only {{ $value | humanize }}% free space on {{ $labels.instance }}"
+
+      # windows_exporter lowercases service names. Tailscale, QEMU-GA, and
+      # VMTools never matched, so those alerts stayed silent.
+      - alert: TailscaleServiceDown
+        expr: windows_service_state{name="tailscale",state="running"} != 1
+        for: 2m
+        labels:
+          severity: critical
+          service: tailscale
+        annotations:
+          summary: "Tailscale service is not running on {{ $labels.instance }}"
+          description: "Tailscale service has been down for more than 2 minutes on {{ $labels.instance }}"
+
+      - alert: QEMUGuestAgentDown
+        expr: windows_service_state{name="qemu-ga",state="running"} != 1
+        for: 1m
+        labels:
+          severity: critical
+          service: qemu-ga
+        annotations:
+          summary: "QEMU Guest Agent is not running on {{ $labels.instance }}"
+          description: "Guest agent failure affects VM management and monitoring"
+
+      - alert: WindowsRequiredServiceDown
+        expr: windows_service_state{instance="cloudy-renvis01",name=~"tailscale|windows_exporter|qemu-ga",state="running"} != 1
+        for: 2m
+        labels:
+          severity: critical
+          service: windows-required
+        annotations:
+          summary: "{{ $labels.name }} is not running on {{ $labels.instance }}"
+          description: "{{ $labels.name }} stayed stopped on {{ $labels.instance }}. The guest healer should start it; this alert means it is still down."

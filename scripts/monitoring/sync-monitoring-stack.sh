@@ -19,11 +19,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 log "Uploading registry + generator to CT${CT_MONITOR}..."
 scp -q "$REGISTRY" "$GENERATOR" "$ROOT/scripts/monitoring/watchdog.py" \
-  "$ROOT/monitoring/prometheus-rules/homelab.yml" "$PROX:/tmp/"
+  "$ROOT/monitoring/prometheus-rules/homelab.yml" \
+  "$ROOT/monitoring/prometheus-rules/windows-alerts.yml" "$PROX:/tmp/"
 ssh "$PROX" "pct push $CT_MONITOR /tmp/apps-registry.yaml /tmp/apps-registry.yaml && \
   pct push $CT_MONITOR /tmp/generate-monitoring-config.py /tmp/generate-monitoring-config.py && \
   pct push $CT_MONITOR /tmp/watchdog.py /opt/watchdog/watchdog.py && \
-  pct push $CT_MONITOR /tmp/homelab.yml /etc/prometheus/rules/homelab.yml"
+  pct push $CT_MONITOR /tmp/homelab.yml /etc/prometheus/rules/homelab.yml && \
+  pct push $CT_MONITOR /tmp/windows-alerts.yml /etc/prometheus/rules/windows-alerts.yml"
 
 log "Generating Prometheus + Watchdog map on CT${CT_MONITOR}..."
 ssh "$PROX" "pct exec $CT_MONITOR -- bash -c '
@@ -31,7 +33,7 @@ ssh "$PROX" "pct exec $CT_MONITOR -- bash -c '
   REGISTRY=/tmp/apps-registry.yaml python3 /tmp/generate-monitoring-config.py prometheus > /tmp/prometheus.yml
   REGISTRY=/tmp/apps-registry.yaml python3 /tmp/generate-monitoring-config.py watchdog > /opt/watchdog/instances.json
   cp /tmp/prometheus.yml /etc/prometheus/prometheus.yml
-  chown prometheus:prometheus /etc/prometheus/prometheus.yml /etc/prometheus/rules/homelab.yml
+  chown prometheus:prometheus /etc/prometheus/prometheus.yml /etc/prometheus/rules/homelab.yml /etc/prometheus/rules/windows-alerts.yml
 '"
 
 log "Fixing Watchdog Proxmox node name (API node: prox1)..."
@@ -124,6 +126,7 @@ ssh "$PROX" "pct exec $CT_MONITOR -- bash -c '
   export PATH=/usr/local/bin:\$PATH
   promtool check config /etc/prometheus/prometheus.yml
   promtool check rules /etc/prometheus/rules/homelab.yml
+  promtool check rules /etc/prometheus/rules/windows-alerts.yml
   amtool check-config /etc/alertmanager/alertmanager.yml
   systemctl restart prometheus
   systemctl restart alertmanager

@@ -164,7 +164,7 @@ groups:
 
       # Service Down (Tailscale)
       - alert: TailscaleServiceDown
-        expr: windows_service_state{name="Tailscale",state="running"} != 1
+        expr: windows_service_state{name="tailscale",state="running"} != 1
         for: 2m
         labels:
           severity: critical

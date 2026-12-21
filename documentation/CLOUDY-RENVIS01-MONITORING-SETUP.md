@@ -70,6 +70,12 @@
 5. **TailscaleServiceDown** (Critical)
    - Triggers: Tailscale service not running for 2 minutes
    - Email: Immediate
+   - Metric name is `tailscale`. windows_exporter lowercases service names.
+
+6. **QEMUGuestAgentDown** and **WindowsRequiredServiceDown** (Critical)
+   - Watch `qemu-ga`, `windows_exporter`, and `tailscale` on cloudy-renvis01
+
+**Guest healer:** `scripts/windows/install-renvis-service-heal.sh` installs `Cloudigan-Renvis-ServiceHeal`. It starts Tailscale, windows_exporter, and QEMU-GA if they are stopped, including after a boot timeout. Prometheus cannot see those services while windows_exporter itself is stopped.
 
 **Email Configuration:**
 - **From:** noreply@cloudigan.com (via M365 SMTP)
