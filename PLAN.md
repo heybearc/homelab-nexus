@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -20,7 +20,8 @@
 - [x] CT151 datadir was empty on 2026-11-26. Rebuilt again from CT131. Streaming. Stay on PostgreSQL 17.12 (D-HOMELAB-024).
 - [x] CT131 datadir was empty on 2026-12-18. Rebuilt from CT151. Streaming on slot `replica_131`. VIP stayed on CT151.
 - [x] Single-container HA, Postgres dumps, WAL archive, and backup `lockwait` 720 (2026-12-18).
-- [ ] 2026-12-20 midnight backup proof. Morning summary: 36 guests have a PBS snapshot from the last 18 hours, 1 failed. prox1 catch-up was still running. CT139 needs a retry after that job. TrueNAS vzdump clone delete returned EBUSY.
+- [ ] 2026-12-20 midnight backup proof. Morning summary: 36 guests have a PBS snapshot from the last 18 hours, 1 failed. CT201 later succeeded after the leftover TrueNAS `@vzdump` clone was deleted. CT139 retry was not rechecked on 2026-12-21.
+- [x] Disk, backup, and patch self-heal on prox1 (2026-12-20, `8ad3f6e`). Git rebuilds app code only; PBS and Postgres dumps stay (D-HOMELAB-038).
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -51,6 +52,7 @@
 - [x] **HHV** — offboarded 2026-11-30. CT198 and CT199 destroyed. Public DNS left on Cloudflare.
 - [x] **RLH University** — offboarded 2026-12-08. CT203 and CT204 destroyed. Public CNAME `university.cloudigan.net` is still on Wix.
 - [x] **help@cloudigan.com** — Zammad fetches and sends as this mailbox (2026-12-17). `support@cloudigan.com` stays the 8x8 admin mailbox.
+- [x] **Zammad Cloudigan brand** — live on CT186 (2026-12-21). Login, favicon, and agent sidebar use the Cloudigan kit. Repo copies are not committed.
 - [ ] **Cloudigan Vault MSP**
 - [x] **TIP Generator** — archived. CT190 and CT191 are stopped and removed from the patch rotation (2026-11-10).
 - [x] **Personal Ops Center** — live as Ops Hub, CT202, https://ops.cloudigan.net (D-065, 2026-10-06). Planner follow-up stays in the ops-hub repo.
@@ -82,6 +84,7 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 - **NPM cert #30 expired** — tautulli NXDOMAIN
 - **Intro Skipper** — plugin loaded; analysis completion not confirmed
 - **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030). The unit now waits up to 90 seconds and starts after `nvidia-persistenced`. The 2026-12-19 boot failed until `nvidia-modprobe -u` was run by hand.
-- **Midnight backups** — 2026-12-20 run is incomplete. TrueNAS clone teardown can return EBUSY. `snapshot-lock-heal.sh` now force-deletes a leftover `vzdump` snapshot and skips a guest whose `proxmox-backup-client` is still running.
-- **CT139 backup retry** — catch-up failed at 05:41 after the leftover lock was cleared during the run. HAProxy standby stayed up.
+- **Midnight backups** — 2026-12-20 run started incomplete. CT201 later succeeded after the leftover TrueNAS `@vzdump` clone was deleted. TrueNAS clone teardown can return EBUSY. Lock heal does not yet remove a TrueNAS `@vzdump` snapshot when Proxmox has no matching snapshot.
+- **CT139 backup retry** — catch-up failed at 05:41 on 2026-12-20 after the leftover lock was cleared during the run. HAProxy standby stayed up. Not rechecked on 2026-12-21.
+- **Zammad brand uncommitted** — live on CT186. `ansible/zammad-brand/` is not in git yet.
 - **Corosync is one link** — membership still uses the management network only.

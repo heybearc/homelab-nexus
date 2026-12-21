@@ -302,6 +302,12 @@
 **Decision:** The default Proxmox matcher skips `type=vzdump`. `backup-summary.sh` mails one HTML PBS summary to `notifications@cloudigan.com` at 06:30. Patch cadence mails an HTML summary. Cron `MAILTO` is empty so raw logs stay on disk.
 **Consequences:** Per-guest vzdump mail to `cory@` stops. Failure detail stays in the morning summary and the prox1 logs.
 
+## D-HOMELAB-038: Git rebuilds app code; PBS and Postgres dumps stay
+**Date:** 2026-12-21
+**Context:** Most app containers have a GitHub repo, so a deploy can restore application code. That does not restore the guest OS, `.env`, local files, or the database.
+**Decision:** Keep daily PBS guest snapshots and Postgres dumps. Use Git as the code recovery path only. Do not thin or drop backup jobs because a repo exists.
+**Consequences:** A failed guest still restores from PBS. Application data still restores from the Postgres dump. Lab management checklist item 4 records the same split.
+
 ## D-HOMELAB-002: TIP Generator Template Management Approach
 **Date:** 2026-04-17
 **Context:** Word template needs to be reusable across projects with style preservation
