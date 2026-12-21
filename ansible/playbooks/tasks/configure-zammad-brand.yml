@@ -1,0 +1,19 @@
+---
+- name: Copy the Cloudigan brand onto Zammad
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} -i {{ lookup('env', 'HOME') }}/.ssh/homelab_root root@{{ zammad_ip }} "mkdir -p /opt/zammad/brand-src"
+    scp -F {{ homelab_ssh_config }} -i {{ lookup('env', 'HOME') }}/.ssh/homelab_root \
+      {{ playbook_dir }}/../zammad-brand/brand.css \
+      {{ playbook_dir }}/../zammad-brand/favicon.ico \
+      {{ playbook_dir }}/../zammad-brand/apple-touch-icon.png \
+      {{ playbook_dir }}/../zammad-brand/logo.png \
+      {{ playbook_dir }}/../zammad-brand/logo-thumbnail.png \
+      {{ playbook_dir }}/../zammad-brand/zammad.conf \
+      {{ playbook_dir }}/../zammad-brand/apply.sh \
+      root@{{ zammad_ip }}:/opt/zammad/brand-src/
+    ssh -F {{ homelab_ssh_config }} -i {{ lookup('env', 'HOME') }}/.ssh/homelab_root root@{{ zammad_ip }} \
+      "bash /opt/zammad/brand-src/apply.sh /opt/zammad/brand-src"
+  args:
+    executable: /bin/bash
+  changed_when: true

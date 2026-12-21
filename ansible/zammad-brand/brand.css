@@ -1,0 +1,64 @@
+/* Cloudigan.com kit: navy #103e63, blue-deep #1d6baa, accent #2ba0ff */
+
+:root,
+[data-theme='dark'] {
+  --button-primary-background: #1d6baa;
+  --button-primary-background-active: #103e63;
+  --text-link: #1d6baa;
+  --text-nav: #1d6baa;
+  --text-button-primary: #1d6baa;
+  --text-button-primary-active: #103e63;
+  --highlight: #2ba0ff;
+  --background-tertiary: #103e63;
+  --background-quaternary: #0c3252;
+  --background-active: #1d6baa;
+  --background-highlight: #e8f5ff;
+  --menu-background-active: #1d6baa;
+  --fullscreen-background: #103e63;
+  --fullscreen-text: #e8f5ff;
+  --fullscreen-text-link: #ffffff;
+  --fullscreen-text-muted: #d6e8f5;
+}
+
+.login .company-logo {
+  content: url("/cloudigan/logo.png");
+  width: 280px;
+  max-width: 280px;
+  max-height: 84px;
+  padding: 12px 16px;
+  background: #fff;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.splash {
+  background: #103e63;
+  color: #fff;
+}
+
+.splash .icon-logo {
+  width: 200px;
+  height: 52px;
+  margin-right: 0;
+  background: #fff url("/cloudigan/logo.png") center / contain no-repeat;
+  border-radius: 6px;
+}
+
+.splash .icon-logo use {
+  display: none;
+}
+
+.search .logo .icon-logo {
+  width: 28px;
+  height: 28px;
+  background: #fff url("/cloudigan/logo-thumbnail.png") center / contain no-repeat;
+  border-radius: 4px;
+}
+
+.search .logo .icon-logo use {
+  display: none;
+}
+
+.poweredBy {
+  display: none;
+}
