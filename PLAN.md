@@ -52,7 +52,8 @@
 - [x] **HHV** — offboarded 2026-11-30. CT198 and CT199 destroyed. Public DNS left on Cloudflare.
 - [x] **RLH University** — offboarded 2026-12-08. CT203 and CT204 destroyed. Public CNAME `university.cloudigan.net` is still on Wix.
 - [x] **help@cloudigan.com** — Zammad fetches and sends as this mailbox (2026-12-17). `support@cloudigan.com` stays the 8x8 admin mailbox.
-- [x] **Zammad Cloudigan brand** — live on CT186 (2026-12-21). Login, favicon, and agent sidebar use the Cloudigan kit. Repo copies are not committed.
+- [x] **Zammad Cloudigan brand** — live on CT186 (2026-12-21). Login, favicon, and agent sidebar use the Cloudigan kit. Shipped `b414929` and `33cffd9`.
+- [ ] **dc-01 Server 2025 in-place upgrade** — ISO mounted on VM108 `D:` (2026-12-21). Guest is still Windows Server 2022. Setup has not been started.
 - [ ] **Cloudigan Vault MSP**
 - [x] **TIP Generator** — archived. CT190 and CT191 are stopped and removed from the patch rotation (2026-11-10).
 - [x] **Personal Ops Center** — live as Ops Hub, CT202, https://ops.cloudigan.net (D-065, 2026-10-06). Planner follow-up stays in the ops-hub repo.
@@ -86,5 +87,5 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 - **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030). The unit now waits up to 90 seconds and starts after `nvidia-persistenced`. The 2026-12-19 boot failed until `nvidia-modprobe -u` was run by hand.
 - **Midnight backups** — 2026-12-20 run started incomplete. CT201 later succeeded after the leftover TrueNAS `@vzdump` clone was deleted. TrueNAS clone teardown can return EBUSY. Lock heal does not yet remove a TrueNAS `@vzdump` snapshot when Proxmox has no matching snapshot.
 - **CT139 backup retry** — catch-up failed at 05:41 on 2026-12-20 after the leftover lock was cleared during the run. HAProxy standby stayed up. Not rechecked on 2026-12-21.
-- **Zammad brand uncommitted** — live on CT186. `ansible/zammad-brand/` is not in git yet.
+- **dc-01 Server 2025 upgrade** — ISO is mounted. In-place Setup has not been started.
 - **Corosync is one link** — membership still uses the management network only.

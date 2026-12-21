@@ -8,10 +8,12 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Zammad on CT186 is branded for Cloudigan. The brand files are live and not committed. Then replace the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
+Windows Server 2025 ISO is mounted on dc-01 VM108 as `D:`. Next is the in-place upgrade from Server 2022 to see the process. Then replace the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
 
 ### Recent completions
-- ✅ **Zammad Cloudigan brand** — 2026-12-21. `https://support.cloudigan.net` login shows the Cloudigan wordmark, navy `#103e63`, and blue `#1d6baa`. Favicon and the agent sidebar use the gear. Product name stays Cloudigan Support. Nginx mounts `ansible/zammad-brand/` so a recreate keeps the files. Live on CT186. Repo copies are not committed.
+- ✅ **dc-01 Server 2025 ISO** — 2026-12-21. Uploaded `en-us_windows_server_2025_updated_dec_2026_x64_dvd_fb0e1986.iso` to `truenas-proxmox:iso/`. SHA-256 `726b5f73d758a840b4ff0d6f122172a36853bf1059abc089640fb336f717f709`. Attached to VM108 `ide2`. Guest sees `D:` label `SSS_X64FRE_EN-US_DV9`. Setup has not been started. dc-01 is still Windows Server 2022.
+- ✅ **cloudy-renvis01 Tailscale and service healer** — 2026-12-21. After the 2026-12-19 boot, Tailscale timed out with windows_exporter, QEMU-GA, VMTools, and WinDefend. Tailscale was started. `Cloudigan-Renvis-ServiceHeal` starts `tailscale`, `windows_exporter`, and `qemu-ga` after boot and every 2 minutes. Windows alerts now match the lowercase exporter names. Shipped `4727fd1`.
+- ✅ **Zammad Cloudigan brand** — 2026-12-21. `https://support.cloudigan.net` login shows the Cloudigan wordmark, navy `#103e63`, and blue `#1d6baa`. Favicon is the Cloudigan gear. Product name stays Cloudigan Support. Nginx mounts `ansible/zammad-brand/` so a recreate keeps the files. Live on CT186. Shipped `b414929` and `33cffd9`.
 - ✅ **Self-heal and backup policy** — 2026-12-20. Disk cleanup then grow, PBS backup metrics, one backup retry, weekly PBS verify, and a post-patch health HOLD are on prox1. Git rebuilds app code only; PBS snapshots and Postgres dumps stay (D-HOMELAB-038). Shipped `8ad3f6e`. CT201 backup succeeded after the leftover TrueNAS `@vzdump` clone was removed.
 - ✅ **Self-heal, TLS, alerts, and ops mail** — 2026-12-20. CT150 `net0` is MTU 1500; TLS to prox1 `:8006` works. Watchdog tries prox1/2/3 and starts a guest without an empty JSON POST. `cloudy-renvis01` exporter and qemu-ga are running. `PostgresTooManyConnections` watches the primary only. Leantime CPU came from ops-sync `Tickets.getAll`; the client now caches. Leftover `snapshot-delete` locks were force-cleared and CT193 is running. Per-guest vzdump mail is off. Backup and patch mail is one HTML summary to `notifications@` (D-HOMELAB-036, D-HOMELAB-037).
 - ✅ **Alert mail and Jellyfin self-heal** — 2026-12-19. Host root mail and Alertmanager now deliver to `notifications@cloudigan.com`. Relays use the SMTP envelope recipient. Jellyfin CT122 is running after `nvidia-modprobe -u`; public health returned 200. Watchdog on CT150 now uses the prox2 API at `10.92.0.6` (D-HOMELAB-033, D-HOMELAB-035).
@@ -85,7 +87,8 @@ Zammad on CT186 is branded for Cloudigan. The brand files are live and not commi
 - **Host mail backlog** — 2026-12-18. prox1 still had about 629 deferred messages after Graph 429. New mail sends. Postfix retries slowly (`smtp_destination_rate_delay=2s`).
 - **prox1 hdd-pool degraded** — 2026-12-18. Disk `ST6000VN0033-2EE110` serial `ZAD8KXQN` is faulted. Capacity 6.00 TB. RAIDZ1 has no remaining redundancy. No known data errors.
 - **Midnight backups incomplete** — 2026-12-20. Morning HTML summary counted 36 guests with a PBS snapshot from the last 18 hours and 1 failure. CT201 later backed up after the leftover TrueNAS `@vzdump` clone was deleted. CT139 retry was not rechecked on 2026-12-21. TrueNAS clone delete can still return EBUSY. Lock heal does not yet remove a TrueNAS `@vzdump` snapshot when Proxmox has no matching snapshot.
-- **Zammad Cloudigan brand is uncommitted** — 2026-12-21. Live on CT186 via `/opt/zammad/brand` and compose mounts. `ansible/zammad-brand/`, `ansible/playbooks/tasks/configure-zammad-brand.yml`, and `scripts/zammad/README.md` are not committed.
+- **dc-01 Server 2025 upgrade not started** — 2026-12-21. ISO is mounted on VM108 `ide2` as `D:`. dc-01 is still Windows Server 2022 Standard. Do not reboot CT151 for this.
+- **dc-01 Windows is not activated** — 2026-12-21. Server Standard KMS client is in Notification mode, `0xC004F056`. Last activation attempt went to `127.0.0.2:1688`.
 - **Corosync is one link** — 2026-12-18. Membership still uses `10.92.0.5`, `.6`, and `.7` only.
 - **n8n URL** — 2026-12-18. Use `https://flows.cloudigan.net`. NPM host `flows.cloudigan.net` forwards to `10.92.3.79:5678`. Lab name `n8n.cloudigan.net` is removed.
 - **Postgres HA scripts are live only** — 2026-12-18. Dump, replica rebuild, WAL receive, restore drill, alert rule, and failover webhook are on prox1 and CT150. Repo copies are not committed.
@@ -110,7 +113,7 @@ Zammad on CT186 is branded for Cloudigan. The brand files are live and not commi
 
 - 2026-12-16 CT150 Postfix `relayhost` and CT186 `/opt/zammad/.env` are live only. They are not in this repo.
 - Host mail-relay units and the CT150 disk resize are live only.
-- Zammad brand files listed above are uncommitted. Self-heal scripts shipped in `8ad3f6e`.
+- Self-heal scripts shipped in `8ad3f6e`. Renvis service healer shipped in `4727fd1`.
 - ops-sync Leantime cache/backoff is live on CT202. The ops-hub repo copies are not committed.
 - Do not force-push.
 
@@ -122,7 +125,7 @@ Zammad on CT186 is branded for Cloudigan. The brand files are live and not commi
 # Ops Hub Kimai timer still calls the removed app
 ```
 
-**Next action:** Commit the Zammad brand files when asked. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Leave the SG3428XMP unadopted.
+**Next action:** Start the dc-01 in-place upgrade from `D:` when ready. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Leave the SG3428XMP unadopted.
 
 ---
 
