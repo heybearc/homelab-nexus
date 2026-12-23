@@ -302,6 +302,12 @@
 **Decision:** The default Proxmox matcher skips `type=vzdump`. `backup-summary.sh` mails one HTML PBS summary to `notifications@cloudigan.com` at 06:30. Patch cadence mails an HTML summary. Cron `MAILTO` is empty so raw logs stay on disk.
 **Consequences:** Per-guest vzdump mail to `cory@` stops. Failure detail stays in the morning summary and the prox1 logs.
 
+## D-HOMELAB-039: Offboard inventories every leftover, then deletes it
+**Date:** 2026-12-23
+**Context:** The 2026-12-08 RLH offboard left NPM hosts, public CNAMEs, PBS snapshots, and HAProxy state files. The old script handled one container and stopped at dry-run unless `--apply` ran.
+**Decision:** `/offboard` dry-run lists every instance, discovered name, NPM host, HAProxy line, Kuma monitor, NetBox object, PBS snapshot, map entry, database, and public DNS record. `--apply` deletes that inventory, including extra names that match the app id, hostname, FQDN, or IP, and public records except apex and `www`. PBS snapshots are deleted unless `--keep-backup` keeps the newest copy of each guest. GitHub keeps the code. Local clones of archived repos move to `~/Projects/archive/<name>`.
+**Consequences:** An offboard is not done until the verify inventory is empty. Resume moves the clone back to `~/Projects/<name>`.
+
 ## D-HOMELAB-038: Git rebuilds app code; PBS and Postgres dumps stay
 **Date:** 2026-12-21
 **Context:** Most app containers have a GitHub repo, so a deploy can restore application code. That does not restore the guest OS, `.env`, local files, or the database.

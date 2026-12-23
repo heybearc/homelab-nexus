@@ -1,34 +1,25 @@
 ---
-date: 2026-12-21
+date: 2026-12-23
 purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today
 
 ### Focus
-- Start the dc-01 in-place upgrade from the mounted Server 2025 ISO. Then recheck PBS snapshots and replace prox1 disk `ZAD8KXQN`.
+- Check Postgres after CT151 17/main was found down on 2026-12-23.
 
 ### Discoveries / Notes
-- Zammad CT186 login, favicon, and agent sidebar now use the Cloudigan kit. Brand files are mounted into nginx so a recreate keeps them.
-- Self-heal for disk, backup metrics, backup retry, PBS verify, and post-patch health is on prox1 (`8ad3f6e`).
-- CT201 backup succeeded on 2026-12-20 after the leftover TrueNAS `@vzdump` clone was deleted. Proxmox had no matching snapshot, so lock heal did not run.
-- A GitHub repo rebuilds application code only. PBS guest snapshots and Postgres dumps stay (D-HOMELAB-038).
-- Zammad brand and gear favicon shipped in `b414929` and `33cffd9`.
-- cloudy-renvis01 Tailscale stayed stopped after the 2026-12-19 boot because SCM timed out Tailscale, windows_exporter, QEMU-GA, VMTools, and WinDefend. Unattended mode was not the cause. Windows on that guest is in Notification mode.
-- `Cloudigan-Renvis-ServiceHeal` starts the required Renvis services after boot. Shipped `4727fd1`.
-- Windows Server 2025 ISO is on `truenas-proxmox` and mounted on dc-01 VM108 as `D:`. Setup has not been started.
+- RLH leftover offboard finished 2026-12-23. Dry-run inventory is empty. Local clone is `~/Projects/archive/rlh-university`.
+- `/offboard` now inventories every leftover, then `--apply` deletes it. PBS stays only with `--keep-backup`.
+- Archived local clones `cloudigan`, `rlh-university`, and `tip-generator` are in `~/Projects/archive`.
+- CT151 cluster 17/main is down on prox3. CT131 on prox2 is writable. VIP `10.92.3.23` was not rechecked.
+- Offboard follow-up in `scripts/ops/offboard-app.py` is still local. `.cloudy-work` leftover RLH map lines are local.
 
 ### Decisions to Promote
-- D-HOMELAB-038 is recorded.
+- D-HOMELAB-039 recorded in `DECISIONS.md`.
 
 ### Blockers / Risks
-- dc-01 Server 2025 Setup has not been started. ISO is mounted on VM108.
-- CT139 backup retry from 2026-12-20 was not rechecked.
-- Replace faulted disk `ZAD8KXQN` before another disk in that pool fails.
-- Do not reboot CT151 outside the Monday Postgres procedure.
+- Postgres primary placement is unclear until CT151 and VIP `10.92.3.23` are checked.
 
 ### Links / Commands
-- Zammad: https://support.cloudigan.net
-- Brand apply: `ansible/zammad-brand/apply.sh` on CT186
-- dc-01 ISO: `truenas-proxmox:iso/en-us_windows_server_2025_updated_dec_2026_x64_dvd_fb0e1986.iso`
-- Renvis healer: `scripts/windows/install-renvis-service-heal.sh`
+- `python3 scripts/ops/offboard-app.py rlh-university`

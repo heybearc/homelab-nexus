@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-23
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -45,12 +45,12 @@
 - [x] **Chatwoot** — CT208 https://chat.cloudigan.net (2026-12-18). Single guest in Proxmox HA. Community Edition login is email or Google. Zammad stays the ticket desk. Public site widget is unchanged. Login, favicon, and widget title use Cloudigan branding (2026-12-19, `1f116fa`).
 
 ### Medium Priority
-- [x] **Postgres primary placement** — 2026-12-18 CT151 is the primary on prox3 and CT131 is the streaming replica on prox2. Do not reboot CT151 outside the Monday procedure.
+- [ ] **Postgres primary placement** — 2026-12-23 CT151 17/main is down. CT131 is writable. Confirm VIP `10.92.3.23` before any restart.
 - [ ] **prox1 guest VLAN layout** — storage `10.92.2.5` is up, but guest VLAN 923 still shares `ens3f0` with storage.
 
 ### Low Priority
 - [x] **HHV** — offboarded 2026-11-30. CT198 and CT199 destroyed. Public DNS left on Cloudflare.
-- [x] **RLH University** — offboarded 2026-12-08. CT203 and CT204 destroyed. Public CNAME `university.cloudigan.net` is still on Wix.
+- [x] **RLH University** — offboarded 2026-12-08. Leftover NPM, DNS, PBS, and Wix names removed 2026-12-23. Local clone is `~/Projects/archive/rlh-university`.
 - [x] **help@cloudigan.com** — Zammad fetches and sends as this mailbox (2026-12-17). `support@cloudigan.com` stays the 8x8 admin mailbox.
 - [x] **Zammad Cloudigan brand** — live on CT186 (2026-12-21). Login, favicon, and agent sidebar use the Cloudigan kit. Shipped `b414929` and `33cffd9`.
 - [ ] **dc-01 Server 2025 in-place upgrade** — ISO mounted on VM108 `D:` (2026-12-21). Guest is still Windows Server 2022. Setup has not been started.
@@ -77,7 +77,7 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 
 ## Known Issues
 
-- **Postgres primary is CT151 on prox3** as of 2026-12-18, with CT131 streaming on prox2. Do not restart the current primary outside the Monday procedure.
+- **Postgres primary placement** — 2026-12-23 CT151 17/main is down. CT131 is writable. Confirm VIP `10.92.3.23` before any restart. Do not restart the current primary outside the Monday procedure.
 - **Five client VMs still have no SSH**
 - **joel-win11** — OS not installed
 - **Scrypted** — Baichuan disconnects under multi-stream load

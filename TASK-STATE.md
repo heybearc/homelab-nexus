@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-23
 
 ---
 
@@ -8,9 +8,12 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Windows Server 2025 ISO is mounted on dc-01 VM108 as `D:`. Next is the in-place upgrade from Server 2022 to see the process. Then replace the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
+CT151 Postgres 17/main was down on 2026-12-23. CT131 was writable. Next is to confirm which node holds VIP `10.92.3.23`. After that, the dc-01 in-place upgrade from Server 2022, then the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **RLH University leftover offboard** — 2026-12-23. NPM hosts, Technitium `rlh-learning.cloudigan.net`, HAProxy state files, 16 PBS snapshots, and Wix CNAMEs `university.cloudigan.net` and `rlh-learning.cloudigan.net` are gone. Dry-run inventory is empty. Local clone is `~/Projects/archive/rlh-university`.
+- ✅ **Offboard workflow** — 2026-12-23. Dry-run inventories every leftover. `--apply` removes both colors, discovered names, public DNS, and PBS snapshots unless `--keep-backup` (D-HOMELAB-039). Shipped `86d22b6`. Follow-up database-drop and verify fixes are local.
+- ✅ **Archived local repos** — 2026-12-23. `cloudigan`, `rlh-university`, and `tip-generator` moved to `~/Projects/archive`.
 - ✅ **dc-01 Server 2025 ISO** — 2026-12-21. Uploaded `en-us_windows_server_2025_updated_dec_2026_x64_dvd_fb0e1986.iso` to `truenas-proxmox:iso/`. SHA-256 `726b5f73d758a840b4ff0d6f122172a36853bf1059abc089640fb336f717f709`. Attached to VM108 `ide2`. Guest sees `D:` label `SSS_X64FRE_EN-US_DV9`. Setup has not been started. dc-01 is still Windows Server 2022.
 - ✅ **cloudy-renvis01 Tailscale and service healer** — 2026-12-21. After the 2026-12-19 boot, Tailscale timed out with windows_exporter, QEMU-GA, VMTools, and WinDefend. Tailscale was started. `Cloudigan-Renvis-ServiceHeal` starts `tailscale`, `windows_exporter`, and `qemu-ga` after boot and every 2 minutes. Windows alerts now match the lowercase exporter names. Shipped `4727fd1`.
 - ✅ **Zammad Cloudigan brand** — 2026-12-21. `https://support.cloudigan.net` login shows the Cloudigan wordmark, navy `#103e63`, and blue `#1d6baa`. Favicon is the Cloudigan gear. Product name stays Cloudigan Support. Nginx mounts `ansible/zammad-brand/` so a recreate keeps the files. Live on CT186. Shipped `b414929` and `33cffd9`.
@@ -32,7 +35,7 @@ Windows Server 2025 ISO is mounted on dc-01 VM108 as `D:`. Next is the in-place 
 - ✅ **Zammad Microsoft login** — 2026-12-16. CT186 was seeing HTTPS logins as HTTP, so the session cookie never stuck and Microsoft sign-in failed the authenticity check. `.env` now sets `NGINX_SERVER_SCHEME=https` and `RAILS_TRUSTED_PROXIES` includes `172.18.0.0/16`. A login POST redirects to `login.microsoftonline.com`. Live on the container only.
 - ✅ **Alert mail relay** — 2026-12-16. Postfix on CT150 had an empty `relayhost` and was delivering to the public address of cloudigan.com, which refused it. `relayhost` is now `[127.0.0.1]:2525`, which posts to https://mail.cloudigan.net/v1/send as `notifications@cloudigan.com` (D-HOMELAB-022). A test to cory@cloudigan.com was accepted. Live on the container only.
 - ✅ **Standby containers started** — 2026-12-16. CT187 factorpoint-green and CT134 theoshift-blue were down after a pre-start hook failure. Both are running. Traffic was not switched.
-- ✅ **RLH University offboard** — 2026-12-08. CT203 and CT204 destroyed. Database and role `rlh_university` dropped on `10.92.3.23`. Technitium, NPM, NetBox, Kuma, HAProxy, backup jobs, and the NFS file copies are gone. Handoff is done. Public CNAME is still on Wix.
+- ✅ **RLH University offboard** — 2026-12-08 containers destroyed. Leftover NPM, DNS, PBS, and Wix names removed 2026-12-23.
 - ✅ **prox1 NVIDIA UVM boot** — 2026-12-06. `nvidia-uvm-nodes.service` is enabled. `pve-ha-lrm` and `pve-guests` wait for it. CT122 is running. `https://jellyfin.cloudigan.net` returned 200.
 - ✅ **Leantime login brand** — 2026-12-04. Reinstalled on CT206 from `ansible/leantime-brand/CloudiganBrand/`. Logo fills the blue panel and sits on the form column. Favicon is the Cloudigan gear.
 - ✅ **ERPNext** — 2026-12-02. CT207 `10.92.3.86` prox2. `frappe/erpnext:v15.127.0` plus MariaDB 11.8 and Redis. Public `https://erp.cloudigan.net/login` returned 200. Admin password is in `ansible/secrets/erpnext.env`. Tuesday business ring.
@@ -57,13 +60,13 @@ Windows Server 2025 ISO is mounted on dc-01 VM108 as `D:`. Next is the in-place 
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. After yes, delete only the Wix CNAME `university.cloudigan.net` → `cloudigan.net`. Leave the apex and `www`.
+1. Check Postgres. CT151 cluster 17/main is down on prox3. CT131 on prox2 is writable (`pg_is_in_recovery=f`). Confirm which node holds VIP `10.92.3.23` before any restart.
 2. Leave Quote Builder CT200/CT201 alone.
 3. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
 4. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
 5. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
 6. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
-7. Postgres stays 17.12 (D-HOMELAB-024). Primary is CT151 on prox3 and holds the VIP. Replica CT131 on prox2 is streaming. CT151 root disk is `truenas-zvol`. Do not reboot CT151 outside the Monday procedure.
+7. Postgres stays 17.12 (D-HOMELAB-024). On 2026-12-23 CT151 17/main was down and CT131 was writable. Confirm VIP `10.92.3.23` before any restart. Do not reboot CT151 outside the Monday procedure.
 8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
@@ -81,9 +84,9 @@ Windows Server 2025 ISO is mounted on dc-01 VM108 as `D:`. Next is the in-place 
 - **CT150 mail relay is live only** — 2026-12-16. `relayhost=[127.0.0.1]:2525` and `smtp_tls_security_level=none` are set with `postconf` on the monitoring container. A rebuild would go back to direct delivery.
 - **Zammad proxy env is live only** — 2026-12-16. `NGINX_SERVER_SCHEME` and `RAILS_TRUSTED_PROXIES` are in `/opt/zammad/.env` on CT186. The Graph mailbox `help@cloudigan.com` is in the Zammad database. Neither is in this repo.
 - **LXC pre-start hook 255** — 2026-12-16. CT134 and CT187 failed `lxc.hook.pre-start` during vzreboot and stayed down. Manual `pct start` worked. CT134 warns that systemd 259 may need nesting. CT187 already has nesting.
-- **offboard-app.sh handles one container** — 2026-12-08. It takes the first registry instance. A blue-green pair needs the second color removed by hand. The database drop uses CT131's local socket and failed; `rlh_university` was dropped on the VIP `10.92.3.23`.
+- **Postgres CT151 is down** — 2026-12-23. `pg_lsclusters` shows 17/main down on CT151. CT131 reports `pg_is_in_recovery=f`. TASK-STATE still listed CT151 as primary from 2026-12-18.
 - **vzdump can freeze a live LXC** — 2026-10-30 job `c9d7131d` suspended CT132 (theoshift-green) after a day-long rsync. Live was switched to blue CT134. The final rsync was still stuck when checked. Confirm the cgroup is thawed before treating green as standby.
-- **Postgres primary is CT151** — 2026-12-18. CT131 is the streaming replica (`pg_is_in_recovery=t`, slot `replica_131`, no VIP). Cluster is 17.12. Do not upgrade to 19. CT151 replicator HBA lines are still `md5`. App logins are still `md5`. `PostgresTooManyConnections` was firing at 83 of about 100. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed.
+- **Postgres cluster is 17.12** — do not upgrade to 19. CT151 replicator HBA lines are still `md5`. App logins are still `md5`. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed.
 - **Host mail backlog** — 2026-12-18. prox1 still had about 629 deferred messages after Graph 429. New mail sends. Postfix retries slowly (`smtp_destination_rate_delay=2s`).
 - **prox1 hdd-pool degraded** — 2026-12-18. Disk `ST6000VN0033-2EE110` serial `ZAD8KXQN` is faulted. Capacity 6.00 TB. RAIDZ1 has no remaining redundancy. No known data errors.
 - **Midnight backups incomplete** — 2026-12-20. Morning HTML summary counted 36 guests with a PBS snapshot from the last 18 hours and 1 failure. CT201 later backed up after the leftover TrueNAS `@vzdump` clone was deleted. CT139 retry was not rechecked on 2026-12-21. TrueNAS clone delete can still return EBUSY. Lock heal does not yet remove a TrueNAS `@vzdump` snapshot when Proxmox has no matching snapshot.
@@ -114,6 +117,7 @@ Windows Server 2025 ISO is mounted on dc-01 VM108 as `D:`. Next is the in-place 
 - 2026-12-16 CT150 Postfix `relayhost` and CT186 `/opt/zammad/.env` are live only. They are not in this repo.
 - Host mail-relay units and the CT150 disk resize are live only.
 - Self-heal scripts shipped in `8ad3f6e`. Renvis service healer shipped in `4727fd1`.
+- Offboard inventory shipped in `86d22b6`. Local follow-up in `scripts/ops/offboard-app.py` skips a missing database and finishes verify. `.cloudy-work` APP-MAP, detect-standby, and blue-green-apps.json leftover RLH lines are local.
 - untangle-sync Leantime cache/backoff is live on CT202. The untangle repo copies are not committed.
 - Do not force-push.
 
@@ -122,10 +126,10 @@ Windows Server 2025 ISO is mounted on dc-01 VM108 as `D:`. Next is the in-place 
 ## Exact Next Command
 
 ```text
-# Start the dc-01 in-place upgrade from D: when ready
+# Confirm CT151/CT131 Postgres role and which node holds VIP 10.92.3.23
 ```
 
-**Next action:** Start the dc-01 in-place upgrade from `D:` when ready. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave Postgres on 17.12 with CT151 as primary. Leave the SG3428XMP unadopted.
+**Next action:** Check why CT151 Postgres is down and which node holds VIP `10.92.3.23`. Then start the dc-01 in-place upgrade from `D:` when ready. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave the SG3428XMP unadopted.
 
 ---
 
