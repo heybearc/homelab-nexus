@@ -82,7 +82,7 @@ ssh prox "pct exec 150 -- amtool config routes --alertmanager.url=http://127.0.0
 ./scripts/ops/offboard-app.sh quantshift --fqdn quantshift.example --apply
 ```
 
-Cursor command: `/offboard <app-id>`. The script removes monitoring, Technitium, NPM, NetBox, Uptime Kuma, backups, snapshots, the container, the app-map section, and an optional database. Public Wix DNS is confirmed separately. See `.cursor/commands/offboard.md`.
+Cursor command: `/offboard <app-id>`. Dry-run lists every live leftover first. `--apply` removes every registry instance, discovered names, HAProxy, Technitium, NPM, NetBox, Uptime Kuma, public DNS, PBS snapshots, the containers, operational maps, and an optional database. Pass `--keep-backup` only when a guest restore may still be needed. See `.cursor/commands/offboard.md`.
 
 `scripts/monitoring/decommission-app.sh` only archives the registry entry and syncs Prometheus. Use offboard when the app is leaving.
 

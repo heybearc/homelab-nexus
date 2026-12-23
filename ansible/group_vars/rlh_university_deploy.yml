@@ -21,7 +21,7 @@ bg_state_file: rlh-university-deployment-state.json
 bg_path: /opt/rlh-university
 bg_repo: https://github.com/heybearc/rlh-university.git
 bg_branch: main
-bg_src_local: "{{ lookup('env', 'HOME') }}/Projects/rlh-university"
+bg_src_local: "{{ lookup('env', 'HOME') }}/Projects/archive/rlh-university"
 bg_deploy_type: nextjs
 bg_port: 3001
 bg_health_path: /

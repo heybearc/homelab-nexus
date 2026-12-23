@@ -12,7 +12,7 @@ Stand up a blue-green pair for The RLH University and create its database on the
 ## App
 
 - Repo: https://github.com/heybearc/rlh-university
-- Local: `~/Projects/rlh-university`
+- Local: `~/Projects/archive/rlh-university`
 - MCP app id: `rlh-university`
 - Canonical path: `/opt/rlh-university`
 - Port: 3001
