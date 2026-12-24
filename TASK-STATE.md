@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 ---
 
@@ -8,9 +8,10 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-CT151 Postgres 17/main was down on 2026-12-23. CT131 was writable. Next is to confirm which node holds VIP `10.92.3.23`. After that, the dc-01 in-place upgrade from Server 2022, then the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
+Postgres check finished 2026-12-23. CT131 on prox2 is the writable primary and holds VIP `10.92.3.23`. CT151 on prox3 is down: Monday `postgres-primary` promoted CT131, then `pg_basebackup` onto CT151 failed and left `/var/lib/postgresql/17/main` empty. Next is to rebuild CT151 as the replica from CT131. Do not restart CT131. After the replica streams, the dc-01 in-place upgrade from Server 2022, then the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **Postgres VIP and role check** — 2026-12-23. CT131 `10.92.3.21` is writable (`pg_is_in_recovery=f`), holds VIP `10.92.3.23`, and accepts 5432. CT151 `10.92.3.31` has no VIP, cluster 17/main down, data directory empty. Monday window `/var/log/patch-cadence/2026-12-21-postgres-primary.log`: promote succeeded, rebuild aborted. CT131 rejected `replicator` at 2026-12-22 05:16:14 UTC with `too many clients already`. `pg-ensure-replica.sh` skips while CT151 is down. WAL receive still targets `10.92.3.31`.
 - ✅ **RLH University leftover offboard** — 2026-12-23. NPM hosts, Technitium `rlh-learning.cloudigan.net`, HAProxy state files, 16 PBS snapshots, and Wix CNAMEs `university.cloudigan.net` and `rlh-learning.cloudigan.net` are gone. Dry-run inventory is empty. Local clone is `~/Projects/archive/rlh-university`.
 - ✅ **Offboard workflow** — 2026-12-23. Dry-run inventories every leftover. `--apply` removes both colors, discovered names, public DNS, and PBS snapshots unless `--keep-backup` (D-HOMELAB-039). Shipped `86d22b6`. Follow-up database-drop and verify fixes are local.
 - ✅ **Archived local repos** — 2026-12-23. `cloudigan`, `rlh-university`, and `tip-generator` moved to `~/Projects/archive`.
@@ -60,13 +61,13 @@ CT151 Postgres 17/main was down on 2026-12-23. CT131 was writable. Next is to co
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. Check Postgres. CT151 cluster 17/main is down on prox3. CT131 on prox2 is writable (`pg_is_in_recovery=f`). Confirm which node holds VIP `10.92.3.23` before any restart.
+1. Rebuild CT151 as the replica from CT131 `10.92.3.21`. Confirm streaming on slot `replica_151`, then point WAL receive at the current primary. Do not restart CT131.
 2. Leave Quote Builder CT200/CT201 alone.
 3. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
 4. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
 5. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
 6. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
-7. Postgres stays 17.12 (D-HOMELAB-024). On 2026-12-23 CT151 17/main was down and CT131 was writable. Confirm VIP `10.92.3.23` before any restart. Do not reboot CT151 outside the Monday procedure.
+7. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. Rebuild CT151 as replica before any primary restart. Do not reboot CT131 outside the Monday procedure.
 8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
@@ -84,7 +85,7 @@ CT151 Postgres 17/main was down on 2026-12-23. CT131 was writable. Next is to co
 - **CT150 mail relay is live only** — 2026-12-16. `relayhost=[127.0.0.1]:2525` and `smtp_tls_security_level=none` are set with `postconf` on the monitoring container. A rebuild would go back to direct delivery.
 - **Zammad proxy env is live only** — 2026-12-16. `NGINX_SERVER_SCHEME` and `RAILS_TRUSTED_PROXIES` are in `/opt/zammad/.env` on CT186. The Graph mailbox `help@cloudigan.com` is in the Zammad database. Neither is in this repo.
 - **LXC pre-start hook 255** — 2026-12-16. CT134 and CT187 failed `lxc.hook.pre-start` during vzreboot and stayed down. Manual `pct start` worked. CT134 warns that systemd 259 may need nesting. CT187 already has nesting.
-- **Postgres CT151 is down** — 2026-12-23. `pg_lsclusters` shows 17/main down on CT151. CT131 reports `pg_is_in_recovery=f`. TASK-STATE still listed CT151 as primary from 2026-12-18.
+- **Postgres CT151 replica is down** — 2026-12-23. Monday promote left CT131 as primary with VIP `10.92.3.23`. CT151 data directory is empty after the failed rebuild. No streaming replica. WAL archive slot `wal_archive` is inactive.
 - **vzdump can freeze a live LXC** — 2026-10-30 job `c9d7131d` suspended CT132 (theoshift-green) after a day-long rsync. Live was switched to blue CT134. The final rsync was still stuck when checked. Confirm the cgroup is thawed before treating green as standby.
 - **Postgres cluster is 17.12** — do not upgrade to 19. CT151 replicator HBA lines are still `md5`. App logins are still `md5`. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed.
 - **Host mail backlog** — 2026-12-18. prox1 still had about 629 deferred messages after Graph 429. New mail sends. Postfix retries slowly (`smtp_destination_rate_delay=2s`).
@@ -126,10 +127,10 @@ CT151 Postgres 17/main was down on 2026-12-23. CT131 was writable. Next is to co
 ## Exact Next Command
 
 ```text
-# Confirm CT151/CT131 Postgres role and which node holds VIP 10.92.3.23
+# Rebuild CT151 as replica from CT131 10.92.3.21, slot replica_151. Do not restart CT131.
 ```
 
-**Next action:** Check why CT151 Postgres is down and which node holds VIP `10.92.3.23`. Then start the dc-01 in-place upgrade from `D:` when ready. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave the SG3428XMP unadopted.
+**Next action:** Rebuild CT151 as the replica from CT131 and confirm streaming. Then start the dc-01 in-place upgrade from `D:` when ready. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave the SG3428XMP unadopted.
 
 ---
 

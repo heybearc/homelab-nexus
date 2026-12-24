@@ -1,25 +1,25 @@
 ---
-date: 2026-12-23
+date: 2026-12-24
 purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today
 
 ### Focus
-- Check Postgres after CT151 17/main was found down on 2026-12-23.
+- Rebuild CT151 as the Postgres replica. CT131 holds VIP `10.92.3.23`.
 
 ### Discoveries / Notes
-- RLH leftover offboard finished 2026-12-23. Dry-run inventory is empty. Local clone is `~/Projects/archive/rlh-university`.
-- `/offboard` now inventories every leftover, then `--apply` deletes it. PBS stays only with `--keep-backup`.
-- Archived local clones `cloudigan`, `rlh-university`, and `tip-generator` are in `~/Projects/archive`.
-- CT151 cluster 17/main is down on prox3. CT131 on prox2 is writable. VIP `10.92.3.23` was not rechecked.
-- Offboard follow-up in `scripts/ops/offboard-app.py` is still local. `.cloudy-work` leftover RLH map lines are local.
+- CT131 `10.92.3.21` is the writable primary and holds VIP `10.92.3.23`.
+- CT151 data directory is empty after the Monday `postgres-primary` rebuild abort.
+- CT131 rejected `replicator` at 2026-12-22 05:16:14 UTC with `too many clients already`.
+- `pg-ensure-replica.sh` skips while CT151 is down rather than in recovery.
+- WAL receive still targets down node `10.92.3.31`. Slot `wal_archive` is inactive.
 
 ### Decisions to Promote
-- D-HOMELAB-039 recorded in `DECISIONS.md`.
+- 
 
 ### Blockers / Risks
-- Postgres primary placement is unclear until CT151 and VIP `10.92.3.23` are checked.
+- Postgres has no streaming replica until CT151 is rebuilt from CT131. Do not restart CT131.
 
 ### Links / Commands
-- `python3 scripts/ops/offboard-app.py rlh-university`
+- Rebuild CT151 from CT131 `10.92.3.21`, slot `replica_151`.

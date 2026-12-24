@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -45,7 +45,7 @@
 - [x] **Chatwoot** — CT208 https://chat.cloudigan.net (2026-12-18). Single guest in Proxmox HA. Community Edition login is email or Google. Zammad stays the ticket desk. Public site widget is unchanged. Login, favicon, and widget title use Cloudigan branding (2026-12-19, `1f116fa`).
 
 ### Medium Priority
-- [ ] **Postgres primary placement** — 2026-12-23 CT151 17/main is down. CT131 is writable. Confirm VIP `10.92.3.23` before any restart.
+- [ ] **Postgres replica rebuild** — 2026-12-23 CT131 is primary and holds VIP `10.92.3.23`. CT151 data directory is empty after the Monday rebuild abort. Rebuild CT151 from CT131.
 - [ ] **prox1 guest VLAN layout** — storage `10.92.2.5` is up, but guest VLAN 923 still shares `ens3f0` with storage.
 
 ### Low Priority
@@ -77,7 +77,7 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 
 ## Known Issues
 
-- **Postgres primary placement** — 2026-12-23 CT151 17/main is down. CT131 is writable. Confirm VIP `10.92.3.23` before any restart. Do not restart the current primary outside the Monday procedure.
+- **Postgres replica rebuild** — 2026-12-23 CT131 is primary and holds VIP `10.92.3.23`. CT151 is down with an empty data directory. Do not restart CT131 outside the Monday procedure.
 - **Five client VMs still have no SSH**
 - **joel-win11** — OS not installed
 - **Scrypted** — Baichuan disconnects under multi-stream load

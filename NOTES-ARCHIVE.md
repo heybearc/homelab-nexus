@@ -992,3 +992,34 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 - Brand apply: `ansible/zammad-brand/apply.sh` on CT186
 - dc-01 ISO: `truenas-proxmox:iso/en-us_windows_server_2025_updated_dec_2026_x64_dvd_fb0e1986.iso`
 - Renvis healer: `scripts/windows/install-renvis-service-heal.sh`
+
+## 2026-12-24
+
+_Rolled from NOTES-TODAY.md_
+
+---
+date: 2026-12-23
+purpose: Scratchpad for today's discoveries (promote on /checkpoint)
+---
+
+## Today
+
+### Focus
+- Rebuild CT151 as the Postgres replica. CT131 holds VIP `10.92.3.23`.
+
+### Discoveries / Notes
+- RLH leftover offboard finished 2026-12-23. Dry-run inventory is empty. Local clone is `~/Projects/archive/rlh-university`.
+- `/offboard` now inventories every leftover, then `--apply` deletes it. PBS stays only with `--keep-backup`.
+- Archived local clones `cloudigan`, `rlh-university`, and `tip-generator` are in `~/Projects/archive`.
+- CT151 cluster 17/main is down on prox3. CT131 on prox2 is writable. VIP `10.92.3.23` was not rechecked.
+- 2026-12-23 check: CT131 holds VIP `10.92.3.23` and is writable. CT151 data directory is empty. Monday `postgres-primary` promoted CT131, then basebackup onto CT151 aborted. CT131 logged `replicator` `too many clients already` at 2026-12-22 05:16:14 UTC.
+- Offboard follow-up in `scripts/ops/offboard-app.py` is still local. `.cloudy-work` leftover RLH map lines are local.
+
+### Decisions to Promote
+- D-HOMELAB-039 recorded in `DECISIONS.md`.
+
+### Blockers / Risks
+- Postgres has no streaming replica until CT151 is rebuilt from CT131. WAL receive still targets down node `10.92.3.31`.
+
+### Links / Commands
+- `python3 scripts/ops/offboard-app.py rlh-university`
