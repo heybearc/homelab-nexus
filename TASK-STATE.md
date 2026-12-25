@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 ---
 
@@ -8,9 +8,10 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Postgres check finished 2026-12-23. CT131 on prox2 is the writable primary and holds VIP `10.92.3.23`. CT151 on prox3 is down: Monday `postgres-primary` promoted CT131, then `pg_basebackup` onto CT151 failed and left `/var/lib/postgresql/17/main` empty. Next is to rebuild CT151 as the replica from CT131. Do not restart CT131. After the replica streams, the dc-01 in-place upgrade from Server 2022, then the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
+Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and holds VIP `10.92.3.23`. CT151 on prox3 is in recovery and streaming on `replica_151`. WAL receive is on CT131. Do not restart CT131 outside the Monday procedure. Next fleet OS work is the dc-01 in-place upgrade from Server 2022, then the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **Postgres replica restored** — 2026-12-24. CT151 rebuilt from CT131 and streaming. VIP stayed on CT131.
 - ✅ **Postgres VIP and role check** — 2026-12-23. CT131 `10.92.3.21` is writable (`pg_is_in_recovery=f`), holds VIP `10.92.3.23`, and accepts 5432. CT151 `10.92.3.31` has no VIP, cluster 17/main down, data directory empty. Monday window `/var/log/patch-cadence/2026-12-21-postgres-primary.log`: promote succeeded, rebuild aborted. CT131 rejected `replicator` at 2026-12-22 05:16:14 UTC with `too many clients already`. `pg-ensure-replica.sh` skips while CT151 is down. WAL receive still targets `10.92.3.31`.
 - ✅ **RLH University leftover offboard** — 2026-12-23. NPM hosts, Technitium `rlh-learning.cloudigan.net`, HAProxy state files, 16 PBS snapshots, and Wix CNAMEs `university.cloudigan.net` and `rlh-learning.cloudigan.net` are gone. Dry-run inventory is empty. Local clone is `~/Projects/archive/rlh-university`.
 - ✅ **Offboard workflow** — 2026-12-23. Dry-run inventories every leftover. `--apply` removes both colors, discovered names, public DNS, and PBS snapshots unless `--keep-backup` (D-HOMELAB-039). Shipped `86d22b6`. Follow-up database-drop and verify fixes are local.
@@ -61,13 +62,13 @@ Postgres check finished 2026-12-23. CT131 on prox2 is the writable primary and h
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. Rebuild CT151 as the replica from CT131 `10.92.3.21`. Confirm streaming on slot `replica_151`, then point WAL receive at the current primary. Do not restart CT131.
+1. Start the dc-01 in-place upgrade from Windows Server 2022. The Server 2025 ISO is mounted on VM108 `D:`. Setup has not been started.
 2. Leave Quote Builder CT200/CT201 alone.
 3. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
 4. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
 5. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
 6. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
-7. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. Rebuild CT151 as replica before any primary restart. Do not reboot CT131 outside the Monday procedure.
+7. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Do not reboot CT131 outside the Monday procedure.
 8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued

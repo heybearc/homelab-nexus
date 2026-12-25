@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -19,6 +19,7 @@
 - [x] Read patch logs through 2026-11-09. Saturday 2026-11-07 promoted CT131. CT151 was rebuilt as the replica.
 - [x] CT151 datadir was empty on 2026-11-26. Rebuilt again from CT131. Streaming. Stay on PostgreSQL 17.12 (D-HOMELAB-024).
 - [x] CT131 datadir was empty on 2026-12-18. Rebuilt from CT151. Streaming on slot `replica_131`. VIP stayed on CT151.
+- [x] CT151 datadir was empty on 2026-12-23. Rebuilt from CT131 on 2026-12-24. Streaming on slot `replica_151`. VIP stayed on CT131.
 - [x] Single-container HA, Postgres dumps, WAL archive, and backup `lockwait` 720 (2026-12-18).
 - [ ] 2026-12-20 midnight backup proof. Morning summary: 36 guests have a PBS snapshot from the last 18 hours, 1 failed. CT201 later succeeded after the leftover TrueNAS `@vzdump` clone was deleted. CT139 retry was not rechecked on 2026-12-21.
 - [x] Disk, backup, and patch self-heal on prox1 (2026-12-20, `8ad3f6e`). Git rebuilds app code only; PBS and Postgres dumps stay (D-HOMELAB-038).
@@ -45,7 +46,7 @@
 - [x] **Chatwoot** — CT208 https://chat.cloudigan.net (2026-12-18). Single guest in Proxmox HA. Community Edition login is email or Google. Zammad stays the ticket desk. Public site widget is unchanged. Login, favicon, and widget title use Cloudigan branding (2026-12-19, `1f116fa`).
 
 ### Medium Priority
-- [ ] **Postgres replica rebuild** — 2026-12-23 CT131 is primary and holds VIP `10.92.3.23`. CT151 data directory is empty after the Monday rebuild abort. Rebuild CT151 from CT131.
+- [x] **Postgres replica rebuild** — 2026-12-24 CT151 rebuilt from CT131. Streaming on slot `replica_151`. VIP stayed on CT131 `10.92.3.23`.
 - [ ] **prox1 guest VLAN layout** — storage `10.92.2.5` is up, but guest VLAN 923 still shares `ens3f0` with storage.
 
 ### Low Priority
@@ -77,7 +78,7 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 
 ## Known Issues
 
-- **Postgres replica rebuild** — 2026-12-23 CT131 is primary and holds VIP `10.92.3.23`. CT151 is down with an empty data directory. Do not restart CT131 outside the Monday procedure.
+- **Postgres HA** — CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Do not restart CT131 outside the Monday procedure.
 - **Five client VMs still have no SSH**
 - **joel-win11** — OS not installed
 - **Scrypted** — Baichuan disconnects under multi-stream load

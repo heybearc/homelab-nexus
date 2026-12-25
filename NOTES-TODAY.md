@@ -1,25 +1,27 @@
 ---
-date: 2026-12-24
+date: 2026-12-25
 purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today
 
 ### Focus
-- Rebuild CT151 as the Postgres replica. CT131 holds VIP `10.92.3.23`.
+- Fleet OS upgrade. Next is the dc-01 Server 2025 in-place upgrade.
 
 ### Discoveries / Notes
-- CT131 `10.92.3.21` is the writable primary and holds VIP `10.92.3.23`.
-- CT151 data directory is empty after the Monday `postgres-primary` rebuild abort.
-- CT131 rejected `replicator` at 2026-12-22 05:16:14 UTC with `too many clients already`.
-- `pg-ensure-replica.sh` skips while CT151 is down rather than in recovery.
-- WAL receive still targets down node `10.92.3.31`. Slot `wal_archive` is inactive.
+- CT151 was rebuilt from CT131 on 2026-12-24 and is streaming on `replica_151`. VIP stayed on CT131.
+- WAL receive now targets CT131 `10.92.3.21`. Slot `wal_archive` is active.
+- New LXCs need the Ubuntu 24.04 template. The playbook default Ubuntu 22.04 image is gone from `local`.
+- Technitium CT145 is on prox2. DNS notify must run `pct exec` on that node.
+- Blue-green public names resolve to NPM `10.92.3.3`, not the HAProxy VIP.
+- AdGuard caches stale A records after a Technitium change until the cache is cleared or the service restarts.
 
 ### Decisions to Promote
 - 
 
 ### Blockers / Risks
-- Postgres has no streaming replica until CT151 is rebuilt from CT131. Do not restart CT131.
+- Do not restart CT131 outside the Monday procedure.
+- Cursor blue-green MCP still needs a reload before `devascent` is a known app.
 
 ### Links / Commands
-- Rebuild CT151 from CT131 `10.92.3.21`, slot `replica_151`.
+- dc-01 ISO is mounted on VM108 `D:`. Guest is still Windows Server 2022. 
