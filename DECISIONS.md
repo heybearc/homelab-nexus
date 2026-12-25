@@ -302,6 +302,12 @@
 **Decision:** The default Proxmox matcher skips `type=vzdump`. `backup-summary.sh` mails one HTML PBS summary to `notifications@cloudigan.com` at 06:30. Patch cadence mails an HTML summary. Cron `MAILTO` is empty so raw logs stay on disk.
 **Consequences:** Per-guest vzdump mail to `cory@` stops. Failure detail stays in the morning summary and the prox1 logs.
 
+## D-HOMELAB-040: New deployments use current stable releases
+**Date:** 2026-12-25
+**Context:** Ansible onboarding still created Ubuntu 22.04/24.04 guests and installed Node 20 after the fleet moved to Ubuntu 26.04 and Node 26.
+**Decision:** Every new Ansible deployment or onboarding installs the current stable OS template, runtime, and packages. Pins live in `ansible/group_vars/current_stable.yml`. After create, the guest runs `apt-get update` and `apt-get upgrade`. `@latest` and `latest` image tags stay forbidden. Policy: `documentation/CURRENT-STABLE-DEPLOYMENT.md`.
+**Consequences:** New guests start on Ubuntu 26.04 or Debian 13 and Node 26 LTS. Older playbook pins must be updated before the next deploy.
+
 ## D-HOMELAB-039: Offboard inventories every leftover, then deletes it
 **Date:** 2026-12-23
 **Context:** The 2026-12-08 RLH offboard left NPM hosts, public CNAMEs, PBS snapshots, and HAProxy state files. The old script handled one container and stopped at dry-run unless `--apply` ran.

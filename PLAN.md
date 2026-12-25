@@ -23,6 +23,8 @@
 - [x] Single-container HA, Postgres dumps, WAL archive, and backup `lockwait` 720 (2026-12-18).
 - [ ] 2026-12-20 midnight backup proof. Morning summary: 36 guests have a PBS snapshot from the last 18 hours, 1 failed. CT201 later succeeded after the leftover TrueNAS `@vzdump` clone was deleted. CT139 retry was not rechecked on 2026-12-21.
 - [x] Disk, backup, and patch self-heal on prox1 (2026-12-20, `8ad3f6e`). Git rebuilds app code only; PBS and Postgres dumps stay (D-HOMELAB-038).
+- [x] Current-stable Ansible deploy policy (2026-12-25, D-HOMELAB-040). Ubuntu 26.04, Debian 13, Node 26.15.1, NVIDIA 620.70.10.
+- [x] Technitium, AdGuard, Plex, Jellyfin NVIDIA, and DevAscent OS hops (2026-12-25). QuantShift v1 CT100/101/137/138 stopped, archived, not offboarded.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -85,7 +87,8 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 - **TrueNAS media-pool** — interim; evacuate before disk rebuild
 - **NPM cert #30 expired** — tautulli NXDOMAIN
 - **Intro Skipper** — plugin loaded; analysis completion not confirmed
-- **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030). The unit now waits up to 90 seconds and starts after `nvidia-persistenced`. The 2026-12-19 boot failed until `nvidia-modprobe -u` was run by hand.
+- **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030). The unit now waits up to 90 seconds and starts after `nvidia-persistenced`. The 2026-12-19 boot failed until `nvidia-modprobe -u` was run by hand. Host driver is 620.70.10 as of 2026-12-25.
+- **Jellyfin dbus reboot** — 2026-12-25. CT122 flagged a reboot after the package upgrade. Service is active.
 - **Midnight backups** — 2026-12-20 run started incomplete. CT201 later succeeded after the leftover TrueNAS `@vzdump` clone was deleted. TrueNAS clone teardown can return EBUSY. Lock heal does not yet remove a TrueNAS `@vzdump` snapshot when Proxmox has no matching snapshot.
 - **CT139 backup retry** — catch-up failed at 05:41 on 2026-12-20 after the leftover lock was cleared during the run. HAProxy standby stayed up. Not rechecked on 2026-12-21.
 - **dc-01 Server 2025** — backlog. ISO is mounted. Guest is still Windows Server 2022. Do not start Setup.
