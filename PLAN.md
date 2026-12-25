@@ -54,7 +54,7 @@
 - [x] **RLH University** — offboarded 2026-12-08. Leftover NPM, DNS, PBS, and Wix names removed 2026-12-23. Local clone is `~/Projects/archive/rlh-university`.
 - [x] **help@cloudigan.com** — Zammad fetches and sends as this mailbox (2026-12-17). `support@cloudigan.com` stays the 8x8 admin mailbox.
 - [x] **Zammad Cloudigan brand** — live on CT186 (2026-12-21). Login, favicon, and agent sidebar use the Cloudigan kit. Shipped `b414929` and `33cffd9`.
-- [ ] **dc-01 Server 2025 in-place upgrade** — ISO mounted on VM108 `D:` (2026-12-21). Guest is still Windows Server 2022. Setup has not been started.
+- [ ] **dc-01 Server 2025** — backlog (2026-12-25). Guest is still Windows Server 2022. ISO remains mounted on VM108 `D:`. Do not start Setup.
 - [ ] **Cloudigan Vault MSP**
 - [x] **TIP Generator** — archived. CT190 and CT191 are stopped and removed from the patch rotation (2026-11-10).
 - [x] **Personal Ops Center** — live as Untangle, CT202, https://untangle.cloudigan.net (D-065, 2026-10-06). Planner follow-up stays in the untangle repo.
@@ -88,5 +88,5 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 - **prox1 NVIDIA UVM nodes** — created by `nvidia-uvm-nodes.service` before HA and onboot guests (D-HOMELAB-030). The unit now waits up to 90 seconds and starts after `nvidia-persistenced`. The 2026-12-19 boot failed until `nvidia-modprobe -u` was run by hand.
 - **Midnight backups** — 2026-12-20 run started incomplete. CT201 later succeeded after the leftover TrueNAS `@vzdump` clone was deleted. TrueNAS clone teardown can return EBUSY. Lock heal does not yet remove a TrueNAS `@vzdump` snapshot when Proxmox has no matching snapshot.
 - **CT139 backup retry** — catch-up failed at 05:41 on 2026-12-20 after the leftover lock was cleared during the run. HAProxy standby stayed up. Not rechecked on 2026-12-21.
-- **dc-01 Server 2025 upgrade** — ISO is mounted. In-place Setup has not been started.
+- **dc-01 Server 2025** — backlog. ISO is mounted. Guest is still Windows Server 2022. Do not start Setup.
 - **Corosync is one link** — membership still uses the management network only.

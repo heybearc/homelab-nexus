@@ -8,9 +8,10 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.13.1. Postgres is last. NVIDIA 550.163.01-2 stays. Bind-mount guests use a TrueNAS zvol snapshot (`pre-os-20261121`), not `pct snapshot`.
 
 ### What I'm doing right now
-Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and holds VIP `10.92.3.23`. CT151 on prox3 is in recovery and streaming on `replica_151`. WAL receive is on CT131. Do not restart CT131 outside the Monday procedure. Next fleet OS work is the dc-01 in-place upgrade from Server 2022, then the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
+Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and holds VIP `10.92.3.23`. CT151 on prox3 is in recovery and streaming on `replica_151`. WAL receive is on CT131. Do not restart CT131 outside the Monday procedure. dc-01 Server 2025 work is backlog. The guest stays Windows Server 2022. Next fleet OS work is the remaining Linux hops, then the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open.
 
 ### Recent completions
+- ✅ **DevAscent fleet pair** — 2026-12-25. CT211/CT212 on prox1. Public and color HTTPS return 200. LIVE remains blue. qa-01 full suite passed on green STANDBY. Traffic was not switched. Product slice 1 stays on the `devascent` handoff.
 - ✅ **Postgres replica restored** — 2026-12-24. CT151 rebuilt from CT131 and streaming. VIP stayed on CT131.
 - ✅ **Postgres VIP and role check** — 2026-12-23. CT131 `10.92.3.21` is writable (`pg_is_in_recovery=f`), holds VIP `10.92.3.23`, and accepts 5432. CT151 `10.92.3.31` has no VIP, cluster 17/main down, data directory empty. Monday window `/var/log/patch-cadence/2026-12-21-postgres-primary.log`: promote succeeded, rebuild aborted. CT131 rejected `replicator` at 2026-12-22 05:16:14 UTC with `too many clients already`. `pg-ensure-replica.sh` skips while CT151 is down. WAL receive still targets `10.92.3.31`.
 - ✅ **RLH University leftover offboard** — 2026-12-23. NPM hosts, Technitium `rlh-learning.cloudigan.net`, HAProxy state files, 16 PBS snapshots, and Wix CNAMEs `university.cloudigan.net` and `rlh-learning.cloudigan.net` are gone. Dry-run inventory is empty. Local clone is `~/Projects/archive/rlh-university`.
@@ -62,19 +63,19 @@ Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and 
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. Start the dc-01 in-place upgrade from Windows Server 2022. The Server 2025 ISO is mounted on VM108 `D:`. Setup has not been started.
-2. Leave Quote Builder CT200/CT201 alone.
-3. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
-4. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
-5. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
-6. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
-7. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Do not reboot CT131 outside the Monday procedure.
-8. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
+1. Leave Quote Builder CT200/CT201 alone.
+2. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
+3. QuantShift bot CT100 is still Ubuntu 24.04 and is trading. CT101 is already Ubuntu 26.04, stopped, `onboot=0`. Trading units on CT101 are disabled. Do not upgrade CT100 while it is the running copy.
+4. Critical serial window, one at a time: Technitium CT145 is still Ubuntu 22.04. AdGuard CT140 is still Debian 12. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done.
+5. Plex CT128 is still Ubuntu 24.04 and serving. The release upgrader stops on unmet NVIDIA 550 dependencies. Leave the driver. Snapshot `media-pool/proxmox/vm-128-disk-0@pre-os-20261121` is the rollback.
+6. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Do not reboot CT131 outside the Monday procedure.
+7. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
 - **Chatwoot site widget** — later `cloudigan-www` session replaces `ZammadChatWidget`.
 
 ### Paused (unchanged)
+- **dc-01 Server 2025** — backlog. Guest stays Windows Server 2022. ISO remains mounted on VM108 `D:`. Do not start Setup.
 - **Cloudigan Vault MSP**
 - **TIP Generator** — removed from the patch rotation. CT190 and CT191 are stopped, `onboot=0`, root disks on `truenas-zvol`.
 - **LDC / QuantShift / chapter-hub-dev destroy** — approved retire later only
@@ -86,13 +87,13 @@ Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and 
 - **CT150 mail relay is live only** — 2026-12-16. `relayhost=[127.0.0.1]:2525` and `smtp_tls_security_level=none` are set with `postconf` on the monitoring container. A rebuild would go back to direct delivery.
 - **Zammad proxy env is live only** — 2026-12-16. `NGINX_SERVER_SCHEME` and `RAILS_TRUSTED_PROXIES` are in `/opt/zammad/.env` on CT186. The Graph mailbox `help@cloudigan.com` is in the Zammad database. Neither is in this repo.
 - **LXC pre-start hook 255** — 2026-12-16. CT134 and CT187 failed `lxc.hook.pre-start` during vzreboot and stayed down. Manual `pct start` worked. CT134 warns that systemd 259 may need nesting. CT187 already has nesting.
-- **Postgres CT151 replica is down** — 2026-12-23. Monday promote left CT131 as primary with VIP `10.92.3.23`. CT151 data directory is empty after the failed rebuild. No streaming replica. WAL archive slot `wal_archive` is inactive.
+- **Cursor blue-green MCP** — 2026-12-25. Reload started a new process, but this session still returns `Unknown app: devascent`. An older MCP process from 00:26 is still running.
 - **vzdump can freeze a live LXC** — 2026-10-30 job `c9d7131d` suspended CT132 (theoshift-green) after a day-long rsync. Live was switched to blue CT134. The final rsync was still stuck when checked. Confirm the cgroup is thawed before treating green as standby.
 - **Postgres cluster is 17.12** — do not upgrade to 19. CT151 replicator HBA lines are still `md5`. App logins are still `md5`. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work. Plex apt is still broken on NVIDIA 550; the 1.43.5 deb is installed.
 - **Host mail backlog** — 2026-12-18. prox1 still had about 629 deferred messages after Graph 429. New mail sends. Postfix retries slowly (`smtp_destination_rate_delay=2s`).
 - **prox1 hdd-pool degraded** — 2026-12-18. Disk `ST6000VN0033-2EE110` serial `ZAD8KXQN` is faulted. Capacity 6.00 TB. RAIDZ1 has no remaining redundancy. No known data errors.
 - **Midnight backups incomplete** — 2026-12-20. Morning HTML summary counted 36 guests with a PBS snapshot from the last 18 hours and 1 failure. CT201 later backed up after the leftover TrueNAS `@vzdump` clone was deleted. CT139 retry was not rechecked on 2026-12-21. TrueNAS clone delete can still return EBUSY. Lock heal does not yet remove a TrueNAS `@vzdump` snapshot when Proxmox has no matching snapshot.
-- **dc-01 Server 2025 upgrade not started** — 2026-12-21. ISO is mounted on VM108 `ide2` as `D:`. dc-01 is still Windows Server 2022 Standard. Do not reboot CT151 for this.
+- **dc-01 Server 2025** — backlog (2026-12-25). ISO is mounted on VM108 `ide2` as `D:`. dc-01 is still Windows Server 2022 Standard. Do not start Setup.
 - **dc-01 Windows is not activated** — 2026-12-21. Server Standard KMS client is in Notification mode, `0xC004F056`. Last activation attempt went to `127.0.0.2:1688`.
 - **Corosync is one link** — 2026-12-18. Membership still uses `10.92.0.5`, `.6`, and `.7` only.
 - **n8n URL** — 2026-12-18. Use `https://flows.cloudigan.net`. NPM host `flows.cloudigan.net` forwards to `10.92.3.79:5678`. Lab name `n8n.cloudigan.net` is removed.
@@ -128,10 +129,10 @@ Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and 
 ## Exact Next Command
 
 ```text
-# Rebuild CT151 as replica from CT131 10.92.3.21, slot replica_151. Do not restart CT131.
+# Next fleet OS hop: Technitium CT145 is still Ubuntu 22.04. One guest at a time. Do not restart CT131.
 ```
 
-**Next action:** Rebuild CT151 as the replica from CT131 and confirm streaming. Then start the dc-01 in-place upgrade from `D:` when ready. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave the SG3428XMP unadopted.
+**Next action:** Continue the fleet OS upgrade on the remaining Linux guests, starting with Technitium CT145. dc-01 Server 2025 work stays backlog. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. Leave the SG3428XMP unadopted.
 
 ---
 
