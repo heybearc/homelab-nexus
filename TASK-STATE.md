@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-27
 
 ---
 
@@ -8,9 +8,11 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.15.1. Postgres is last. NVIDIA is 620.70.10. Bind-mount guests use a TrueNAS zvol snapshot, not `pct snapshot`. New Ansible deploys follow `documentation/CURRENT-STABLE-DEPLOYMENT.md` (D-HOMELAB-040).
 
 ### What I'm doing right now
-Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and holds VIP `10.92.3.23`. CT151 on prox3 is in recovery and streaming on `replica_151`. WAL receive is on CT131. Do not restart CT131 outside the Monday procedure. dc-01 Server 2025 work is backlog. The guest stays Windows Server 2022. DNS, media, and DevAscent OS hops finished 2026-12-25. Remaining fleet OS work is Postgres last, then the faulted prox1 disk `ZAD8KXQN`. Fleet OS upgrade is still open for Postgres.
+Outstanding-update inventory finished 2026-12-26. Nothing from that list was applied. Postgres stays 17.12 on Debian 13: CT151 primary with VIP `10.92.3.23`, CT131 streaming on `replica_131`. Quote Builder LIVE CT200 is still Ubuntu 22.04 with Node 22.24.0. Most other Linux guests are on Debian 13 or Ubuntu 26.04, with apt and Node 26.15.1 still behind. TrueNAS 25.10.10 is downloaded and not applied. dc-01 Server 2025 stays backlog.
 
 ### Recent completions
+- ✅ **Outstanding update inventory** — 2026-12-26. Live check of hosts, guests, Windows, TrueNAS, Node, and third-party apps. No DB major upgrade is required. n8n 2.49.7 does not need an upgrade to stay on PostgreSQL 17. Quote Builder LIVE CT200 is the remaining running Linux OS hop. Security backlog includes Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Uptime Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, TrueNAS 25.10.10, and the December Windows CU on dc-01 and cloudy-renvis01. Nothing was applied.
+- ✅ **Postgres Debian 13 hop** — 2026-12-25. Replica CT151 hopped to Debian 13, promoted, VIP moved, then CT131 hopped and rebuilt as replica. Cluster stays PostgreSQL 17.12. Fresh dumps `20261225-105330`. Snapshots `pre-os-20261225`. TheoShift and Quote Builder health stayed connected.
 - ✅ **Current-stable deploy policy** — 2026-12-25. D-HOMELAB-040. Ansible onboarding uses Ubuntu 26.04, Debian 13, Node 26.15.1, and NVIDIA 620.70.10. Pins live in `ansible/group_vars/current_stable.yml`.
 - ✅ **DNS, media, and DevAscent current** — 2026-12-25. Technitium CT145 Ubuntu 26.04, image `technitium/dns-server:15.6.2`. AdGuard CT140 Debian 13, AdGuard Home 1.0.3. DevAscent CT211/CT212 Ubuntu 26.04, Node 26.15.1. LIVE remains blue. prox1 NVIDIA 620.70.10. Plex CT128 Ubuntu 26.04, Plex 1.43.6.11212. Jellyfin CT122 remains 12.4 with matching 620 userspace. Traffic was not switched.
 - ✅ **QuantShift v1 stopped** — 2026-12-25. CT100/101/137/138 remain stopped, `onboot=0`. Archived, not offboarded.
@@ -66,13 +68,12 @@ Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and 
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. Leave Quote Builder CT200/CT201 alone.
-2. Vaultwarden is done. Both nodes are Ubuntu 26.04. Docker lost its NAT rules across the OS hop; `systemctl restart docker` puts them back. `/alive` returns 200 on CT171 and CT172.
+1. Apply outstanding updates only when asked. Start with security: Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Uptime Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, TrueNAS 25.10.10, and the December Windows CU.
+2. Quote Builder LIVE CT200 is still Ubuntu 22.04 and Node 22.24.0. STANDBY CT201 is Ubuntu 26.04. Hop LIVE only with an approved window. Traffic was not switched.
 3. QuantShift v1 CT100/101/137/138 are stopped, `onboot=0`. Archived, not offboarded. Do not start them.
-4. Technitium CT145, AdGuard CT140, Plex CT128, Jellyfin CT122, and DevAscent CT211/CT212 are on the current OS targets. NPM CT121 is already Trixie. HAProxy CT139 and CT136 are done. LIVE for DevAscent remains blue.
-5. Plex CT128 is Ubuntu 26.04 and Plex 1.43.6. NVIDIA userspace matches host 620.70.10. Rollback snapshots: `media-pool/proxmox/vm-128-disk-0@pre-os-20261225` and `@pre-nvidia-20261225`. Jellyfin CT122 still has a `dbus` reboot flag after the package upgrade.
-6. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Do not reboot CT131 outside the Monday procedure. Next fleet OS hop is Postgres, last.
-7. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
+4. Postgres stays 17.12 (D-HOMELAB-024). CT151 is primary and holds VIP `10.92.3.23`. CT131 is streaming on `replica_131`. Both guests are Debian 13. Do not reboot the primary outside the Monday procedure.
+5. Repair `/usr/local/sbin/patch-cadence.sh` on prox1. Monday check currently fails a syntax error at the DevAscent promote line.
+6. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
 
 ### Queued
 - **Chatwoot site widget** — later `cloudigan-www` session replaces `ZammadChatWidget`.
@@ -95,7 +96,7 @@ Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and 
 - **Postgres cluster is 17.12** — do not upgrade to 19. CT151 replicator HBA lines are still `md5`. App logins are still `md5`. NetBox 4.7.6 has no `API_TOKEN_PEPPERS`, so v2 API tokens do not work.
 - **Jellyfin dbus reboot** — 2026-12-25. CT122 package upgrade flagged a reboot for `dbus`. Jellyfin is active and HTTP 200. Reboot when convenient.
 - **Host mail backlog** — 2026-12-18. prox1 still had about 629 deferred messages after Graph 429. New mail sends. Postfix retries slowly (`smtp_destination_rate_delay=2s`).
-- **prox1 hdd-pool degraded** — 2026-12-18. Disk `ST6000VN0033-2EE110` serial `ZAD8KXQN` is faulted. Capacity 6.00 TB. RAIDZ1 has no remaining redundancy. No known data errors.
+- **prox1 hdd-pool** — 2026-12-26. Pool is ONLINE. Disk `ZAD8KXQN` is ONLINE after the 2026-12-19 resilver. Feature flags are still not upgraded. Earlier fault record was 2026-12-18.
 - **Midnight backups incomplete** — 2026-12-20. Morning HTML summary counted 36 guests with a PBS snapshot from the last 18 hours and 1 failure. CT201 later backed up after the leftover TrueNAS `@vzdump` clone was deleted. CT139 retry was not rechecked on 2026-12-21. TrueNAS clone delete can still return EBUSY. Lock heal does not yet remove a TrueNAS `@vzdump` snapshot when Proxmox has no matching snapshot.
 - **dc-01 Server 2025** — backlog (2026-12-25). ISO is mounted on VM108 `ide2` as `D:`. dc-01 is still Windows Server 2022 Standard. Do not start Setup.
 - **dc-01 Windows is not activated** — 2026-12-21. Server Standard KMS client is in Notification mode, `0xC004F056`. Last activation attempt went to `127.0.0.2:1688`.
@@ -111,9 +112,12 @@ Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and 
 - **Scrypted** — sustained Baichuan disconnect storm possible under multi-stream load; Garage `.remote` often empty; H.265 codec warnings; NFS EBUSY on prune
 - **TrueNAS media-pool** — interim; evacuate before disk rebuild
 - **Technitium** — production passwords (not `admin`/`admin`); API token for automation
-- **prox `hdd-pool` DEGRADED** — verified 2026-12-18. Replace `ZAD8KXQN`.
+- **prox `hdd-pool`** — 2026-12-26 ONLINE. `ZAD8KXQN` is ONLINE after the 2026-12-19 resilver.
 - **NPM cert #30** — not attached to a live host. `adguard-2.cloudigan.net` cert is valid through 2027-01-02 (D-HOMELAB-007)
-- **Host packages** — prox1 running kernel `7.0.14-30-pve`. NVIDIA 620.70.10 DKMS is built for that kernel from the CUDA Debian 13 repo, pinned by `nvidia-driver-pinning-620`. Enterprise repo 401. Pins in `scripts/ops/patch-cadence.sh`: `100 101 122 128 131`. TrueNAS 25.04.2.6 has no update. NPM OpenResty is held
+- **Host packages** — 2026-12-26. prox1 PVE 9.3.1, kernel `7.0.14-30-pve`, 11 pending. prox2 PVE 9.2.31 and prox3 PVE 9.2.26, both kernel `7.0.14-17-pve`, 86 and 92 pending. Kernel 7.0.14-36 is available. NVIDIA 620.70.10. TrueNAS 25.10.8 has 25.10.10 downloaded. PBS 4.2.15 has 4.2.16 pending. NPM OpenResty is held.
+- **patch-cadence.sh syntax error** — 2026-12-26. `/usr/local/sbin/patch-cadence.sh` on prox1 fails `bash -n` at the DevAscent promote line. Monday check cannot run until that is repaired.
+- **Quote Builder LIVE OS** — 2026-12-26. CT200 is Ubuntu 22.04 and Node 22.24.0. CT201 is Ubuntu 26.04 and Node 26.13.1.
+- **cory-win 21H2** — 2026-12-26. VM107 is Windows 11 21H2 build 22000, which is out of servicing.
 - **AP controller** — `10.92.0.10` UI ports were closed on 2026-10-04. Access points are still on that controller
 - **Intro Skipper** — installed; analysis completion not confirmed
 
@@ -134,10 +138,10 @@ Postgres replica rebuilt 2026-12-24. CT131 on prox2 is the writable primary and 
 ## Exact Next Command
 
 ```text
-# Next fleet OS hop: Postgres last. Do not restart CT131 outside the Monday procedure.
+# Outstanding updates inventoried 2026-12-26. Apply only when asked. Do not restart CT151 outside the Monday procedure.
 ```
 
-**Next action:** Postgres OS/cluster work stays last. Recheck CT139 and any guest missing a current PBS snapshot. Then replace the faulted prox1 disk `ZAD8KXQN`. dc-01 Server 2025 work stays backlog. Leave the SG3428XMP unadopted. Commit the local current-stable policy and Ansible pins when ready.
+**Next action:** Apply outstanding security updates when asked. Quote Builder LIVE CT200 still needs the Ubuntu 26.04 hop. Repair prox1 `patch-cadence.sh`. TrueNAS 25.10.10 is downloaded. dc-01 Server 2025 work stays backlog. Leave the SG3428XMP unadopted. Commit the local current-stable policy and Ansible pins when ready.
 
 ---
 

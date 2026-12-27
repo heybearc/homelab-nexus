@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-27
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -25,6 +25,8 @@
 - [x] Disk, backup, and patch self-heal on prox1 (2026-12-20, `8ad3f6e`). Git rebuilds app code only; PBS and Postgres dumps stay (D-HOMELAB-038).
 - [x] Current-stable Ansible deploy policy (2026-12-25, D-HOMELAB-040). Ubuntu 26.04, Debian 13, Node 26.15.1, NVIDIA 620.70.10.
 - [x] Technitium, AdGuard, Plex, Jellyfin NVIDIA, and DevAscent OS hops (2026-12-25). QuantShift v1 CT100/101/137/138 stopped, archived, not offboarded.
+- [x] Postgres Debian 13 hop (2026-12-25). CT151 primary, CT131 replica, PostgreSQL 17.12.
+- [ ] Outstanding updates inventoried 2026-12-26. Apply only when asked. Quote Builder LIVE CT200 is still Ubuntu 22.04.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -68,7 +70,7 @@
 
 Security: gateway and switch passwords remain in git history; expired NPM cert #30; five client VMs with no working SSH. SG3428XMP and ER7206 are still outside the controller.
 
-Efficiency: prox1 guest VLAN 923 still shares `ens3f0` with storage; `hdd-pool` degraded on disk `ZAD8KXQN` (6.00 TB); TrueNAS media-pool is interim. Host mail queues are still draining after the 2026-12-18 relay cutover.
+Efficiency: prox1 guest VLAN 923 still shares `ens3f0` with storage; `hdd-pool` is ONLINE as of 2026-12-26 after the `ZAD8KXQN` resilver; TrueNAS media-pool is interim. Host mail queues are still draining after the 2026-12-18 relay cutover.
 
 Functionality: SG3428XMP never appears for adoption; Intro Skipper analysis not confirmed; joel-win11 has no OS; Scrypted disconnects under load. n8n is `https://flows.cloudigan.net`. Keep empty `vmbr0925`. SX3016F stays on the controller. Corosync is still one link.
 
@@ -80,7 +82,9 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 
 ## Known Issues
 
-- **Postgres HA** — CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Do not restart CT131 outside the Monday procedure.
+- **Postgres HA** — CT151 is primary and holds VIP `10.92.3.23`. CT131 is streaming on `replica_131`. Both guests are Debian 13 and PostgreSQL 17.12. Do not restart CT151 outside the Monday procedure.
+- **Outstanding updates** — 2026-12-26 inventory. Security first: Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Uptime Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, TrueNAS 25.10.10. Quote Builder LIVE CT200 is Ubuntu 22.04.
+- **patch-cadence.sh** — prox1 copy fails syntax check at the DevAscent promote line.
 - **Five client VMs still have no SSH**
 - **joel-win11** — OS not installed
 - **Scrypted** — Baichuan disconnects under multi-stream load
