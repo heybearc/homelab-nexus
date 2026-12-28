@@ -4,12 +4,11 @@
 # Live apply stays on hold for independent review.
 # A single play owns every write. Check mode never writes.
 #
-# Isolated fixture:
+# Isolated fixture/mock:
 #   ansible-playbook playbooks/modernize-qa-01.yml -e @group_vars/qa01_deploy.yml \
-#     -e qa01_fixture_dir=/tmp/qa01-fixture
+#     -e qa01_fixture_dir=/tmp/qa01-fixture -e qa01_mock_dir=/tmp/qa01-mock
 #
-# Live apply is forbidden until review:
-#   qa01_apply=true qa01_allow_live=true
+# Live apply is forbidden until review.
 
 - name: qa-01 modernization
   hosts: localhost
@@ -29,6 +28,7 @@
       when:
         - not (qa01_allow_live | bool)
         - qa01_fixture_dir | length == 0
+        - qa01_mock_dir | length == 0
 
     - name: Run live identity preflight
       ansible.builtin.include_tasks: tasks/qa01-preflight.yml
@@ -41,73 +41,120 @@
           - "Resources now {{ qa01_memory_current }} MiB / {{ qa01_cores_current }} vCPU; staged {{ qa01_memory }} MiB / {{ qa01_cores }} vCPU; disk {{ qa01_disk }}G"
           - "Keep Debian 13. Keep apt Node {{ qa01_keep_nodejs_apt }} on PATH."
           - "Apply={{ qa01_apply }} allow_live={{ qa01_allow_live }} check_mode={{ ansible_check_mode }}"
-          - "Fixture={{ qa01_fixture_dir | default('') }}"
+          - "Fixture={{ qa01_fixture_dir | default('') }} mock={{ qa01_mock_dir | default('') }}"
 
     - name: Check mode never writes
       ansible.builtin.debug:
         msg: "Check mode: write path stays closed"
       when: ansible_check_mode
 
-    - name: Fixture default and check runs record a no-write stamp only in memory
+    - name: Arm writes only for apply outside check mode
       ansible.builtin.set_fact:
         qa01_write_armed: "{{ (qa01_apply | bool) and (not ansible_check_mode) }}"
 
-    - name: Hold exclusive fixture lease across writes
-      ansible.builtin.command:
-        argv:
-          - bash
-          - -lc
-          - "QA_JOB_LOCK={{ qa01_fixture_dir }}/qa-01.job.lock QA_LEASE_PIDFILE={{ qa01_fixture_dir }}/qa-01.lease.pid {{ playbook_dir }}/files/qa-hold-lease.sh"
-      async: 120
-      poll: 0
-      register: qa01_fixture_lease
+    - name: Isolated write path
       when:
         - qa01_write_armed | bool
-        - qa01_fixture_dir | length > 0
+        - (qa01_fixture_dir | length > 0) or (qa01_mock_dir | length > 0)
+      block:
+        - name: Hold exclusive isolated lease across writes
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "QA_JOB_LOCK={{ qa01_lease_dir }}/qa-01.job.lock QA_LEASE_PIDFILE={{ qa01_lease_dir }}/qa-01.lease.pid {{ playbook_dir }}/files/qa-hold-lease.sh"
+          vars:
+            qa01_lease_dir: "{{ qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir }}"
+          async: 120
+          poll: 0
+          register: qa01_isolated_lease
 
-    - name: Wait until the fixture lease holder is running
-      ansible.builtin.wait_for:
-        path: "{{ qa01_fixture_dir }}/qa-01.lease.pid"
-        timeout: 10
-      when:
-        - qa01_write_armed | bool
-        - qa01_fixture_dir | length > 0
+        - name: Wait until the isolated lease holder is running
+          ansible.builtin.wait_for:
+            path: "{{ (qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir) }}/qa-01.lease.pid"
+            timeout: 10
 
-    - name: Prove fixture lease contention before writes
-      ansible.builtin.command:
-        argv:
-          - bash
-          - -lc
-          - "if flock -n {{ qa01_fixture_dir }}/qa-01.job.lock true; then echo LEASE_FREE; exit 1; else echo LEASE_HELD; fi"
-      when:
-        - qa01_write_armed | bool
-        - qa01_fixture_dir | length > 0
-      changed_when: false
+        - name: Prove isolated lease contention before writes
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "lock={{ qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir }}/qa-01.job.lock; if flock -n \"$lock\" true; then echo LEASE_FREE; exit 1; else echo LEASE_HELD; fi"
+          changed_when: false
 
-    - name: Fixture write under exclusive lease
-      ansible.builtin.copy:
-        dest: "{{ qa01_fixture_dir }}/applied.stamp"
-        content: "applied\n"
-        mode: "0644"
-      when:
-        - qa01_write_armed | bool
-        - qa01_fixture_dir | length > 0
+        - name: Fixture write under exclusive lease
+          ansible.builtin.copy:
+            dest: "{{ qa01_fixture_dir }}/applied.stamp"
+            content: "applied\n"
+            mode: "0644"
+          when: qa01_fixture_dir | length > 0
 
-    - name: Release fixture lease
-      ansible.builtin.command:
-        argv:
-          - bash
-          - -lc
-          - "if [ -f {{ qa01_fixture_dir }}/qa-01.lease.pid ]; then kill $(cat {{ qa01_fixture_dir }}/qa-01.lease.pid) || true; fi"
-      when:
-        - qa01_write_armed | bool
-        - qa01_fixture_dir | length > 0
+        - name: Mock resize CT resources
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-mock-guest.sh"
+              - resize
+              - "{{ qa01_memory | string }}"
+              - "{{ qa01_cores | string }}"
+              - "{{ qa01_disk | string }}"
+          environment:
+            QA_MOCK_DIR: "{{ qa01_mock_dir }}"
+          when:
+            - qa01_mock_dir | length > 0
+            - qa01_resize_resources | bool
 
-    - name: Live write path stays closed unless apply, live, and not check mode
+        - name: Mock stage side-by-side Node without swapping PATH
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-mock-guest.sh"
+              - stage-node
+              - "node-v{{ qa01_node_version }}"
+              - "{{ qa01_node_version }}"
+          environment:
+            QA_MOCK_DIR: "{{ qa01_mock_dir }}"
+          when:
+            - qa01_mock_dir | length > 0
+            - qa01_install_side_by_side_node | bool
+            - not (qa01_upgrade_node_global | bool)
+
+        - name: Mock per-app runtime selection
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-mock-guest.sh"
+              - set-app-runtime
+              - "{{ item.app }}"
+              - "{{ item.runtime }}"
+          environment:
+            QA_MOCK_DIR: "{{ qa01_mock_dir }}"
+          loop: "{{ qa01_app_runtimes }}"
+          when: qa01_mock_dir | length > 0
+
+        - name: Optional isolated failure after writes
+          ansible.builtin.fail:
+            msg: "forced isolated failure"
+          when: qa01_force_fail | default(false) | bool
+      always:
+        - name: Release isolated lease with verified ownership and bounded timeout
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-release-lease.sh"
+          environment:
+            QA_JOB_LOCK: "{{ (qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir) }}/qa-01.job.lock"
+            QA_LEASE_PIDFILE: "{{ (qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir) }}/qa-01.lease.pid"
+            QA_LEASE_TIMEOUT_SEC: "{{ qa01_lease_timeout_sec | string }}"
+          when:
+            - qa01_write_armed | bool
+            - (qa01_fixture_dir | length > 0) or (qa01_mock_dir | length > 0)
+
+    - name: Refuse a global Node swap
       ansible.builtin.assert:
         that:
-          - not (qa01_apply | bool) or not (qa01_allow_live | bool) or ansible_check_mode or (qa01_apply | bool)
-        fail_msg: "unreachable guard"
+          - not (qa01_upgrade_node_global | bool)
+        fail_msg: "Global Node swap stays blocked until per-app Playwright compatibility is proven."
 
     - name: Refuse live writes in this revision
       ansible.builtin.fail:
@@ -117,3 +164,4 @@
         - qa01_allow_live | bool
         - not ansible_check_mode
         - qa01_fixture_dir | length == 0
+        - qa01_mock_dir | length == 0

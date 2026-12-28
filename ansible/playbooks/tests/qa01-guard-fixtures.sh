@@ -69,10 +69,53 @@ ansible-playbook playbooks/modernize-qa-01.yml \
   -e "qa01_fixture_dir=$FIX" \
   -e qa01_apply=true \
   > "$FIX/fixture-apply.log"
-if [ -f "$FIX/applied.stamp" ]; then
+if [ -f "$FIX/applied.stamp" ] && flock -n "$FIX/qa-01.job.lock" true; then
   ok "fixture apply writes only after lease checks"
 else
   bad "fixture apply writes only after lease checks"
+fi
+
+# Mock resize and per-app runtime tasks.
+MOCK=$(mktemp -d /tmp/qa01-ansible-mock-XXXXXX)
+ansible-playbook playbooks/modernize-qa-01.yml \
+  -e @group_vars/qa01_deploy.yml \
+  -e "qa01_mock_dir=$MOCK" \
+  -e qa01_apply=true \
+  > "$FIX/mock.log"
+if [ "$(cat "$MOCK/state/memory")" = "8192" ] \
+  && [ "$(cat "$MOCK/state/cores")" = "4" ] \
+  && [ "$(cat "$MOCK/state/disk")" = "64" ] \
+  && [ "$(cat "$MOCK/state/node")" = "v20.20.2" ] \
+  && [ -f "$MOCK/runtime/node-v26.15.1/VERSION" ] \
+  && [ "$(cat "$MOCK/apps/theoshift")" = "node20" ] \
+  && flock -n "$MOCK/qa-01.job.lock" true; then
+  ok "mock resize and per-app runtime stay isolated"
+else
+  bad "mock resize and per-app runtime stay isolated"
+fi
+
+# Forced failure still releases the lease.
+FAILFIX=$(mktemp -d /tmp/qa01-ansible-fail-XXXXXX)
+set +e
+ansible-playbook playbooks/modernize-qa-01.yml \
+  -e @group_vars/qa01_deploy.yml \
+  -e "qa01_fixture_dir=$FAILFIX" \
+  -e qa01_apply=true \
+  -e qa01_force_fail=true \
+  > "$FIX/force-fail.log" 2>&1
+FAIL_RC=$?
+set -e
+if [ "$FAIL_RC" -ne 0 ] && flock -n "$FAILFIX/qa-01.job.lock" true && [ ! -f "$FAILFIX/qa-01.lease.pid" ]; then
+  ok "forced failure releases the isolated lease"
+else
+  bad "forced failure releases the isolated lease rc=$FAIL_RC"
+fi
+rm -rf "$MOCK" "$FAILFIX"
+
+if grep -q 'not (qa01_apply | bool) or not (qa01_allow_live | bool) or ansible_check_mode or (qa01_apply | bool)' playbooks/modernize-qa-01.yml; then
+  bad "tautological live assertion is still present"
+else
+  ok "tautological live assertion is gone"
 fi
 
 echo "RESULT pass=$PASS fail=$FAIL"

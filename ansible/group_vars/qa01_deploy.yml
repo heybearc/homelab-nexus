@@ -30,7 +30,34 @@ qa01_require_pbs_backup: true
 qa01_pbs_max_age_hours: 36
 qa01_job_lock: /run/qa-01.job.lock
 qa01_lease_pidfile: /run/qa-01.lease.pid
+qa01_lease_timeout_sec: 10
 qa01_fixture_dir: ""
+qa01_mock_dir: ""
+qa01_force_fail: false
+
+# Per-app runtime after isolated Node 26 probe. Unproven versions stay on Node 20.
+qa01_app_runtimes:
+  - app: ldc-tools
+    playwright: "1.57.0"
+    runtime: node20
+  - app: chapter-hub
+    playwright: "1.58.1"
+    runtime: node20
+  - app: factorpoint-app
+    playwright: "1.60.0"
+    runtime: node20
+  - app: cloudigan-quote-builder
+    playwright: "1.62.0"
+    runtime: node20
+  - app: quantshift
+    playwright: "1.64.1"
+    runtime: node20
+  - app: theoshift
+    playwright: "1.65.1"
+    runtime: node20
+  - app: devascent
+    playwright: "1.65.1"
+    runtime: node20
 
 qa01_shared_src: "{{ playbook_dir }}/../../.cloudy-work/_cloudy-ops/scripts/qa-01-shared"
 qa01_shared_dest: /opt/tests/shared

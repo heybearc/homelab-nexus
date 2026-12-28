@@ -8,29 +8,36 @@
 
 - Original workspace `/Users/cory/Projects/homelab-nexus` stayed dirty at `71a5f27`. No stash or reset.
 - Work clone: `/Users/cory/Projects/homelab-nexus-inf-qa-001`
-- Cloudy-Work review clone: `/Users/cory/Projects/Cloudy-Work-inf-qa-001` branch `inf-qa-001-r1` from `6d1b004`
+- Cloudy-Work review clone: `/Users/cory/Projects/Cloudy-Work-inf-qa-001` branch `inf-qa-001-r1`
 - CT115 `qa-01` on prox2, `10.92.3.13`, Debian 13
 
 ## Read-only baseline
 
-- 2048 MiB RAM, 2 vCPU, 48G disk, 73% used, 13G free
-- Node `v20.20.2` from NodeSource. Fleet pin is Node `26.15.1`
-- No OOM kills. Swap 34 MiB used. cgroup `oom_kill=0`
-- Idle at check. Weekly cron `15 3 * * 0 /opt/tests/shared/run-scheduled-full.sh`
+- 2048 MiB RAM, 2 vCPU, 48G disk
+- Node `v20.20.2`. Fleet pin is Node `26.15.1`
 - Last PBS backup `pbs:backup/ct/115/2026-12-27T12:20:50Z`. No pct snapshots
-- QuantShift full-status is `fail` from 2026-12-27. DevAscent P0 used qa-01 at 12:03 the same day
 
-## Review blocker
+## Review fixes
 
-The first playbook used `meta: end_play` in play one. That does not stop a later apply play. The failed plan run never reached play two: it stopped on PBS parsing. CT115 stayed at 2048 MiB / 2 vCPU / Node 20.
+- Nested lock ownership now requires `flock -n 9`. An unlocked fd 9 pointing at the same file cannot claim another job's lease.
+- The tautological live assertion is gone. Live apply still hard-stops.
+- Isolated lease cleanup runs in `always`, verifies holder ownership, and uses a 10s bound.
+- Resize and per-app runtime tasks run against a disposable mock guest.
 
-The playbook is now one play. `qa01_apply` and `qa01_allow_live` default false. Check mode never writes. Live apply fails closed for independent review.
+## Isolated Playwright / Node 26 probe
+
+ansible-control, Node 26.15.1, no CT115:
+
+| Playwright | npm install / require | Browser |
+|---|---|---|
+| 1.57.0–1.65.1 | load OK | not proven |
+
+1.57.0 refused Chromium on Ubuntu 26.04. 1.65.1 downloaded Chromium, then launch failed on missing `libnspr4.so` on ansible-control. qa-01 is Debian 13, so browser compatibility stays unproven. Mock per-app runtimes stay on Node 20. No global Node swap.
 
 ## Holds
 
 - No CT115 write, no shared runner rollout, no `/ship`, no `/sync`, no traffic switch
-- No global Node swap. Playwright 1.57–1.64 on this guest is unproven on Node 26
-- P0 DevAscent work stays untouched
+- Woodpecker CI files on `main` were left untouched
 
 ## Rollback
 
