@@ -34,11 +34,24 @@
   changed_when: false
   check_mode: false
 
+- name: Select the worker cloud-init public key
+  ansible.builtin.set_fact:
+    ci_worker_effective_pubkey: "{{ woodpecker_validate_worker_pubkey if (woodpecker_validate | default(false) | bool) else (lookup('file', homelab_root_pubkey) | trim) }}"
+  no_log: true
+
+- name: Record the worker cloud-init public key for verification
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_work_dir }}/ci-01-authorized.pub"
+    mode: "0600"
+    content: "{{ ci_worker_effective_pubkey }}\n"
+  no_log: true
+
 - name: Render cloud-init user-data
   ansible.builtin.template:
     src: ../templates/ci-worker-cloud-init.yml.j2
     dest: "{{ woodpecker_work_dir }}/ci-01-user-data.yml"
     mode: "0600"
+  no_log: true
 
 - name: Validation records the worker create plan
   when: woodpecker_validate | default(false) | bool
@@ -48,15 +61,17 @@
         that:
           - ci_worker_vm_exists.rc != 0
         fail_msg: "VM{{ ci_worker_vmid }} already exists; validation will not reuse or change it."
-    - name: Rendered worker cloud-init carries guest agent and hostname
+    - name: Rendered worker cloud-init carries guest agent, hostname, and the intended key
       ansible.builtin.command:
         argv:
           - python3
           - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
           - verify-cloudinit-user
           - "{{ ci_worker_name }}"
+          - "{{ woodpecker_work_dir }}/ci-01-authorized.pub"
         stdin: "{{ lookup('file', woodpecker_work_dir ~ '/ci-01-user-data.yml') }}"
       changed_when: false
+      no_log: true
     - name: Write worker create fixture
       ansible.builtin.copy:
         dest: "{{ woodpecker_fixture_dir }}/worker-create.json"
@@ -259,7 +274,7 @@
       changed_when: false
       no_log: true
 
-    - name: Read effective worker cloud-init user-data
+    - name: Read the attached worker cloud-init snippet
       ansible.builtin.command:
         argv:
           - ssh
@@ -268,22 +283,47 @@
           - -o
           - BatchMode=yes
           - "{{ ci_worker_node }}"
-          - qm
-          - cloudinit
-          - dump
-          - "{{ ci_worker_vmid }}"
-          - user
+          - cat
+          - /var/lib/vz/snippets/inf-ci-001-ci-01-user-data.yml
       register: ci_worker_cloudinit_user
       changed_when: false
+      no_log: true
 
-    - name: Effective worker cloud-init installs the guest agent
+    - name: Effective worker snippet installs the guest agent and intended key
       ansible.builtin.command:
         argv:
           - python3
           - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
           - verify-cloudinit-user
           - "{{ ci_worker_name }}"
+          - "{{ woodpecker_work_dir }}/ci-01-authorized.pub"
         stdin: "{{ ci_worker_cloudinit_user.stdout }}"
+      changed_when: false
+      no_log: true
+
+    - name: Read worker cloud-init snippet ownership
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - stat
+          - -c
+          - "%U %G %a"
+          - /var/lib/vz/snippets/inf-ci-001-ci-01-user-data.yml
+      register: ci_worker_snippet_ownership
+      changed_when: false
+
+    - name: Worker cloud-init snippet is root-owned and mode 0600
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - verify-snippet-ownership
+        stdin: "{{ ci_worker_snippet_ownership.stdout }}"
       changed_when: false
 
     - name: Read effective worker cloud-init network data

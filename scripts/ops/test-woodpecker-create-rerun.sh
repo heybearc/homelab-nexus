@@ -65,8 +65,9 @@ seed_qemu() {
   local mock_root="$1"
   local ip="$2"
   mkdir -p "$mock_root/vz/snippets"
-  printf '%s\n' '#cloud-config' "hostname: ci-01" 'packages:' '  - qemu-guest-agent' \
+  printf '%s\n' '#cloud-config' "hostname: ci-01" 'ssh_authorized_keys:' "  - $INTENDED" 'packages:' '  - qemu-guest-agent' \
     >"$mock_root/vz/snippets/inf-ci-001-ci-01-user-data.yml"
+  chmod 600 "$mock_root/vz/snippets/inf-ci-001-ci-01-user-data.yml"
   cat >"$mock_root/pve/qemu-server/214.conf" <<EOF
 name: ci-01
 agent: enabled=1
@@ -108,6 +109,11 @@ for line in cfg.splitlines():
     if line.startswith("sshkeys:"):
         sshkeys = unquote(line.split(":", 1)[1].strip())
 assert sshkeys == intended
+snippet = pathlib.Path(sys.argv[1]).parents[2] / "vz/snippets/inf-ci-001-ci-01-user-data.yml"
+text = snippet.read_text()
+assert "qemu-guest-agent" in text
+assert intended in text
+assert oct(snippet.stat().st_mode & 0o777) == "0o600"
 print("effective-bootstrap-ok")
 PY
 echo "create-ok"

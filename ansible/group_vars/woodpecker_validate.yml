@@ -6,3 +6,5 @@ woodpecker_provision: false
 woodpecker_publish_edge: false
 woodpecker_github_oauth: false
 woodpecker_enroll_monitoring: false
+# Dummy public key used only while woodpecker_validate is true. Not a lab key.
+woodpecker_validate_worker_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIValidateOnlyNotALabKey validate-only"

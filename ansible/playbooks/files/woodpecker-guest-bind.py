@@ -240,14 +240,49 @@ def verify_qemu_bootstrap(config_text, name, ip, cidr, intended_text):
     return bound
 
 
-def verify_cloudinit_user(text, hostname):
+def cloudinit_authorized_keys(text):
+    keys = []
+    in_keys = False
+    for raw in text.splitlines():
+        if raw.strip() == "ssh_authorized_keys:":
+            in_keys = True
+            continue
+        if in_keys:
+            stripped = raw.strip()
+            if stripped.startswith("- "):
+                keys.append(stripped[2:].strip())
+                continue
+            if stripped and not raw.startswith((" ", "\t")):
+                in_keys = False
+    return keys
+
+
+def verify_cloudinit_user(text, hostname, intended_text):
     if hostname not in text:
         fail("conflict: effective cloud-init user-data is missing the worker hostname")
     if "qemu-guest-agent" not in text:
         fail("conflict: effective cloud-init user-data does not install qemu-guest-agent")
     if "PRIVATE" in text.upper():
         fail("conflict: cloud-init user-data included private material")
-    return {"state": "user-data-ok", "hostname": hostname}
+    keys = cloudinit_authorized_keys(text)
+    if not keys:
+        fail("conflict: effective cloud-init user-data is missing root ssh_authorized_keys")
+    audit = audit_authorized_keys("\n".join(keys) + "\n", intended_text)
+    if not audit["intended_present"] or audit["key_count"] != 1:
+        fail("conflict: effective cloud-init ssh_authorized_keys is not the intended homelab public key")
+    return {"state": "user-data-ok", "hostname": hostname, "ssh_authorized_keys": 1}
+
+
+def verify_snippet_ownership(text):
+    parts = text.strip().split()
+    if len(parts) < 3:
+        fail("conflict: snippet ownership evidence is missing")
+    owner, group, mode = parts[0], parts[1], parts[2]
+    if owner != "root" or group != "root":
+        fail("conflict: worker cloud-init snippet is not owned by root")
+    if mode not in ("600", "0600"):
+        fail("conflict: worker cloud-init snippet mode is not 0600")
+    return {"state": "snippet-owned", "owner": owner, "group": group, "mode": "0600"}
 
 
 def verify_cloudinit_network(text, ip):
@@ -302,7 +337,22 @@ def self_test():
         "sshkeys: ssh-ed25519%20AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey%20homelab_root\n"
     )
     assert verify_qemu_bootstrap(qemu_boot, "ci-01", "10.92.3.89", "24", intended)["state"] == "bootstrapped"
-    assert verify_cloudinit_user("#cloud-config\nhostname: ci-01\npackages:\n  - qemu-guest-agent\n", "ci-01")["state"] == "user-data-ok"
+    snippet = (
+        "#cloud-config\n"
+        "hostname: ci-01\n"
+        "ssh_authorized_keys:\n"
+        "  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n"
+        "packages:\n"
+        "  - qemu-guest-agent\n"
+    )
+    generated_dump = (
+        "#cloud-config\n"
+        "hostname: ci-01\n"
+        "ssh_authorized_keys:\n"
+        "  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n"
+    )
+    assert verify_cloudinit_user(snippet, "ci-01", intended)["state"] == "user-data-ok"
+    assert verify_snippet_ownership("root root 600\n")["state"] == "snippet-owned"
     assert verify_cloudinit_network("network:\n  ethernets:\n    eth0:\n      addresses: [10.92.3.89/24]\n", "10.92.3.89")["state"] == "network-ok"
     env = "\n".join(
         [
@@ -341,7 +391,11 @@ def self_test():
         lambda: intended_public_key(intended + extra),
         lambda: verify_qemu_bootstrap(qemu_boot.replace("cicustom: user=local:snippets/inf-ci-001-ci-01-user-data.yml\n", ""), "ci-01", "10.92.3.89", "24", intended),
         lambda: verify_qemu_bootstrap(qemu_boot.replace("10.92.3.89", "10.92.3.99"), "ci-01", "10.92.3.89", "24", intended),
-        lambda: verify_cloudinit_user("#cloud-config\nhostname: ci-01\n", "ci-01"),
+        lambda: verify_cloudinit_user("#cloud-config\nhostname: ci-01\npackages:\n  - qemu-guest-agent\n", "ci-01", intended),
+        lambda: verify_cloudinit_user(generated_dump, "ci-01", intended),
+        lambda: verify_cloudinit_user(snippet.replace("homelab_root", "other").replace("FixtureHomelabRootKey", "FixtureUnexpectedKey"), "ci-01", intended),
+        lambda: verify_snippet_ownership("cory cory 600\n"),
+        lambda: verify_snippet_ownership("root root 644\n"),
         lambda: verify_cloudinit_network("addresses: [10.92.3.99/24]\n", "10.92.3.89"),
         lambda: audit_env_keys(env + "\nWOODPECKER_GITHUB_SECRET=nope\n", allowed),
         lambda: audit_env_keys(env + "\nKUBECONFIG=/root/.kube/config\n", allowed),
@@ -395,7 +449,10 @@ def main(argv):
         intended_text = open(argv[5], encoding="utf-8").read()
         json.dump(verify_qemu_bootstrap(stdin, argv[2], argv[3], argv[4], intended_text), sys.stdout)
     elif command == "verify-cloudinit-user":
-        json.dump(verify_cloudinit_user(stdin, argv[2]), sys.stdout)
+        intended_text = open(argv[3], encoding="utf-8").read()
+        json.dump(verify_cloudinit_user(stdin, argv[2], intended_text), sys.stdout)
+    elif command == "verify-snippet-ownership":
+        json.dump(verify_snippet_ownership(stdin), sys.stdout)
     elif command == "verify-cloudinit-network":
         json.dump(verify_cloudinit_network(stdin, argv[2]), sys.stdout)
     elif command == "intended-public-key":

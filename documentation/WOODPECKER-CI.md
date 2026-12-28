@@ -44,7 +44,7 @@ TLS: NPM Let's Encrypt on the existing edge.
 - Unexpected guest SSH keys fail closed and stay in place. Apply does not delete `/root/.ssh/id_rsa` or other key files, and it does not print key material.
 - Remote writes bind CT213 and VM214 to Proxmox config, guest-agent address, and the guest SSH host public key. Existing guests are bound before package, key, or cloud-init writes. Reruns use the same evidence. `StrictHostKeyChecking=accept-new` is not used.
 - Controller `authorized_keys` is preserved. Apply adds only `homelab_root.pub` when it is missing and refuses unexpected public keys before writes. Worker first boot uses that same intended public key, not prox3 `authorized_keys`.
-- Worker cloud-init user-data is attached before start. Apply verifies effective guest-agent and network data, then waits for QGA.
+- Worker cloud-init user-data is attached before start. On Proxmox 9.3.1, `cicustom` user-data replaces generated SSH access, and `qm cloudinit dump user` still prints the generated file. Apply puts only the intended lab public key in the snippet, verifies that snippet and its root `0600` ownership, then waits for QGA.
 - `WOODPECKER_GITHUB` stays false until OAuth client values exist in `ansible/secrets/woodpecker.env`.
 - Private provision copies compose files and leaves the controller and worker stopped. After `docker compose create && docker compose stop`, Docker is restarted and the stacks must still be stopped. Woodpecker 3.21 exits with `forge not configured` when GitHub is off, and `restart: unless-stopped` would otherwise loop.
 - Do not add Woodpecker pipelines to fleet app repos while CI-off remains in force.

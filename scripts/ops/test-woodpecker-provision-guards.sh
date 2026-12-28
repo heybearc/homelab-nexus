@@ -71,6 +71,13 @@ if grep -q 'pct push .*authorized_keys' "$CREATE_LXC"; then
 fi
 grep -q 'cicustom' "$CREATE_WORKER"
 grep -q 'homelab_root_pubkey' "$CREATE_WORKER"
+grep -q 'ssh_authorized_keys' "$ROOT/ansible/playbooks/templates/ci-worker-cloud-init.yml.j2"
+grep -q 'verify-snippet-ownership' "$CREATE_WORKER"
+grep -q '/var/lib/vz/snippets/inf-ci-001-ci-01-user-data.yml' "$CREATE_WORKER"
+if grep -q 'qm cloudinit dump.*user' "$CREATE_WORKER"; then
+  echo "worker-still-trusts-generated-cloudinit-dump"
+  exit 1
+fi
 grep -q 'audit-authorized-keys' "$CREATE_LXC"
 grep -q 'systemctl restart docker' "$WORKER"
 grep -q 'systemctl restart docker' "$CONTROLLER"

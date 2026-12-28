@@ -278,14 +278,20 @@ def qm_main(argv):
         vmid, kind = args[2], args[3]
         data = parse_conf(qemu_conf(vmid))
         if kind == "user":
-            cicustom = data.get("cicustom", "")
-            snippet = ""
-            if "user=local:snippets/" in cicustom:
-                name = cicustom.split("user=local:snippets/", 1)[1]
-                snippet_path = VZ / "snippets" / name
-                if snippet_path.exists():
-                    snippet = snippet_path.read_text(encoding="utf-8")
-            sys.stdout.write(snippet)
+            # Installed Proxmox dump_cloudinit_config returns generated userdata,
+            # even when cicustom replaces the ISO user-data.
+            from urllib.parse import unquote
+
+            lines = [
+                "#cloud-config",
+                f"hostname: {data.get('name', '')}",
+                "manage_etc_hosts: true",
+            ]
+            sshkeys = unquote(data.get("sshkeys", "")).strip()
+            if sshkeys:
+                lines.append("ssh_authorized_keys:")
+                lines.append(f"  - {sshkeys}")
+            sys.stdout.write("\n".join(lines) + "\n")
             return 0
         if kind == "network":
             sys.stdout.write(data.get("ipconfig0", "") + "\n")
@@ -337,6 +343,7 @@ def tool_main(name, argv):
             dest = Path(remap_text(args[-1]))
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(remap_text(args[0]), dest)
+            dest.chmod(0o600)
             log_write(f"install {dest}")
         return 0
     return 2
