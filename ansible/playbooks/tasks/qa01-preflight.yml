@@ -1,0 +1,82 @@
+---
+- name: Confirm CT115 identity on prox2
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -o
+      - ConnectTimeout=15
+      - "{{ qa01_node }}"
+      - pct
+      - config
+      - "{{ qa01_ctid | string }}"
+  register: qa01_pct_config
+  changed_when: false
+  when: qa01_allow_live | bool
+
+- name: Require qa-01 hostname, IP, and Debian guest
+  ansible.builtin.assert:
+    that:
+      - "'hostname: ' + qa01_name in qa01_pct_config.stdout"
+      - "'ip=' + qa01_ip in qa01_pct_config.stdout"
+      - "'ostype: debian' in qa01_pct_config.stdout"
+    fail_msg: "CT{{ qa01_ctid }} is not the confirmed qa-01 guest on {{ qa01_node }}"
+  when: qa01_allow_live | bool
+
+- name: Confirm guest hostname over SSH
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -o
+      - ConnectTimeout=10
+      - qa-01
+      - hostname
+  register: qa01_hostname
+  changed_when: false
+  when: qa01_allow_live | bool
+
+- name: Require SSH hostname qa-01
+  ansible.builtin.assert:
+    that:
+      - qa01_hostname.stdout | trim == qa01_name
+    fail_msg: "SSH alias qa-01 did not land on {{ qa01_name }}"
+  when: qa01_allow_live | bool
+
+- name: Find newest PBS backup for CT115
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ qa01_node }}"
+      - pvesm
+      - list
+      - pbs
+      - --vmid
+      - "{{ qa01_ctid | string }}"
+  register: qa01_pbs_list
+  changed_when: false
+  when:
+    - qa01_allow_live | bool
+    - qa01_require_pbs_backup | bool
+
+- name: Record the newest CT115 PBS volid
+  ansible.builtin.set_fact:
+    qa01_pbs_latest: "{{ qa01_pbs_list.stdout | regex_findall('pbs:backup/ct/' ~ qa01_ctid ~ '/[^\\s]+') | last | default('') }}"
+  when:
+    - qa01_allow_live | bool
+    - qa01_require_pbs_backup | bool
+
+- name: Require a recoverable PBS backup before any live write
+  ansible.builtin.assert:
+    that:
+      - qa01_pbs_latest | length > 0
+    fail_msg: "No verified PBS backup found for CT{{ qa01_ctid }}"
+  when:
+    - qa01_apply | bool
+    - qa01_allow_live | bool
+    - qa01_require_pbs_backup | bool
+    - not ansible_check_mode

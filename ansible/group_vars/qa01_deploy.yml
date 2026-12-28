@@ -1,0 +1,38 @@
+---
+# qa-01 (CT115) modernization. INF-QA-001.
+# Apply stays off. Live CT115 SSH stays off until independent review.
+# Existing guest stays Debian 13. Do not rebuild the OS for this change.
+
+qa01_name: qa-01
+qa01_ctid: 115
+qa01_ip: "10.92.3.13"
+qa01_node: prox2
+qa01_memory_current: 2048
+qa01_cores_current: 2
+qa01_disk_current: 48
+qa01_memory: 8192
+qa01_cores: 4
+qa01_disk: 64
+qa01_swap: 512
+
+qa01_node_version: "26.15.1"
+qa01_node_prefix: /opt/node-v26.15.1
+qa01_keep_nodejs_apt: "20.20.2"
+
+# Write path defaults. Both must be explicit to change CT115.
+qa01_apply: false
+qa01_allow_live: false
+qa01_upgrade_node_global: false
+qa01_resize_resources: true
+qa01_install_side_by_side_node: true
+qa01_cleanup_playwright_cache: true
+qa01_require_pbs_backup: true
+qa01_pbs_max_age_hours: 36
+qa01_job_lock: /run/qa-01.job.lock
+qa01_lease_pidfile: /run/qa-01.lease.pid
+qa01_fixture_dir: ""
+
+qa01_shared_src: "{{ playbook_dir }}/../../.cloudy-work/_cloudy-ops/scripts/qa-01-shared"
+qa01_shared_dest: /opt/tests/shared
+
+homelab_ssh_config: "{{ playbook_dir }}/../../.cloudy-work/ssh_config_master.conf"

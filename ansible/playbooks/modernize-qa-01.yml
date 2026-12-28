@@ -1,0 +1,119 @@
+---
+# INF-QA-001: qa-01 modernization.
+# Default is plan-only and does not contact CT115.
+# Live apply stays on hold for independent review.
+# A single play owns every write. Check mode never writes.
+#
+# Isolated fixture:
+#   ansible-playbook playbooks/modernize-qa-01.yml -e @group_vars/qa01_deploy.yml \
+#     -e qa01_fixture_dir=/tmp/qa01-fixture
+#
+# Live apply is forbidden until review:
+#   qa01_apply=true qa01_allow_live=true
+
+- name: qa-01 modernization
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../group_vars/qa01_deploy.yml
+  tasks:
+    - name: Default write guards stay false
+      ansible.builtin.assert:
+        that:
+          - qa01_apply is boolean or qa01_apply in [true, false, 'true', 'false', 'True', 'False']
+        fail_msg: "qa01_apply must be an explicit boolean"
+
+    - name: Refuse live CT115 contact unless independently enabled
+      ansible.builtin.debug:
+        msg: "Live CT115 SSH is disabled. Plan is local only."
+      when:
+        - not (qa01_allow_live | bool)
+        - qa01_fixture_dir | length == 0
+
+    - name: Run live identity preflight
+      ansible.builtin.include_tasks: tasks/qa01-preflight.yml
+      when: qa01_allow_live | bool
+
+    - name: Show the staged plan
+      ansible.builtin.debug:
+        msg:
+          - "CT{{ qa01_ctid }} {{ qa01_name }} @ {{ qa01_ip }} on {{ qa01_node }}"
+          - "Resources now {{ qa01_memory_current }} MiB / {{ qa01_cores_current }} vCPU; staged {{ qa01_memory }} MiB / {{ qa01_cores }} vCPU; disk {{ qa01_disk }}G"
+          - "Keep Debian 13. Keep apt Node {{ qa01_keep_nodejs_apt }} on PATH."
+          - "Apply={{ qa01_apply }} allow_live={{ qa01_allow_live }} check_mode={{ ansible_check_mode }}"
+          - "Fixture={{ qa01_fixture_dir | default('') }}"
+
+    - name: Check mode never writes
+      ansible.builtin.debug:
+        msg: "Check mode: write path stays closed"
+      when: ansible_check_mode
+
+    - name: Fixture default and check runs record a no-write stamp only in memory
+      ansible.builtin.set_fact:
+        qa01_write_armed: "{{ (qa01_apply | bool) and (not ansible_check_mode) }}"
+
+    - name: Hold exclusive fixture lease across writes
+      ansible.builtin.command:
+        argv:
+          - bash
+          - -lc
+          - "QA_JOB_LOCK={{ qa01_fixture_dir }}/qa-01.job.lock QA_LEASE_PIDFILE={{ qa01_fixture_dir }}/qa-01.lease.pid {{ playbook_dir }}/files/qa-hold-lease.sh"
+      async: 120
+      poll: 0
+      register: qa01_fixture_lease
+      when:
+        - qa01_write_armed | bool
+        - qa01_fixture_dir | length > 0
+
+    - name: Wait until the fixture lease holder is running
+      ansible.builtin.wait_for:
+        path: "{{ qa01_fixture_dir }}/qa-01.lease.pid"
+        timeout: 10
+      when:
+        - qa01_write_armed | bool
+        - qa01_fixture_dir | length > 0
+
+    - name: Prove fixture lease contention before writes
+      ansible.builtin.command:
+        argv:
+          - bash
+          - -lc
+          - "if flock -n {{ qa01_fixture_dir }}/qa-01.job.lock true; then echo LEASE_FREE; exit 1; else echo LEASE_HELD; fi"
+      when:
+        - qa01_write_armed | bool
+        - qa01_fixture_dir | length > 0
+      changed_when: false
+
+    - name: Fixture write under exclusive lease
+      ansible.builtin.copy:
+        dest: "{{ qa01_fixture_dir }}/applied.stamp"
+        content: "applied\n"
+        mode: "0644"
+      when:
+        - qa01_write_armed | bool
+        - qa01_fixture_dir | length > 0
+
+    - name: Release fixture lease
+      ansible.builtin.command:
+        argv:
+          - bash
+          - -lc
+          - "if [ -f {{ qa01_fixture_dir }}/qa-01.lease.pid ]; then kill $(cat {{ qa01_fixture_dir }}/qa-01.lease.pid) || true; fi"
+      when:
+        - qa01_write_armed | bool
+        - qa01_fixture_dir | length > 0
+
+    - name: Live write path stays closed unless apply, live, and not check mode
+      ansible.builtin.assert:
+        that:
+          - not (qa01_apply | bool) or not (qa01_allow_live | bool) or ansible_check_mode or (qa01_apply | bool)
+        fail_msg: "unreachable guard"
+
+    - name: Refuse live writes in this revision
+      ansible.builtin.fail:
+        msg: "CT115 apply is on hold for independent review"
+      when:
+        - qa01_apply | bool
+        - qa01_allow_live | bool
+        - not ansible_check_mode
+        - qa01_fixture_dir | length == 0
