@@ -54,7 +54,7 @@
       ufw allow out to {{ woodpecker_nameserver }} port 53
       ufw allow out to {{ woodpecker_nameserver_secondary }} port 53
       ufw allow out to {{ woodpecker_ip }} port {{ woodpecker_grpc_port }} proto tcp
-      ufw allow out 443 proto tcp
+      ufw allow out to any port 443 proto tcp
       iptables -C DOCKER-USER -p tcp --dport 3000 -j DROP || iptables -I DOCKER-USER -p tcp --dport 3000 -j DROP
       iptables -C DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN || iptables -I DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN
       ufw --force enable
@@ -140,7 +140,7 @@
         ufw allow out to {{ woodpecker_nameserver }} port 53
         ufw allow out to {{ woodpecker_nameserver_secondary }} port 53
         ufw allow out to {{ woodpecker_ip }} port {{ woodpecker_grpc_port }} proto tcp
-        ufw allow out 443 proto tcp
+        ufw allow out to any port 443 proto tcp
         iptables -C DOCKER-USER -p tcp --dport 3000 -j DROP || iptables -I DOCKER-USER -p tcp --dport 3000 -j DROP
         iptables -C DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN || iptables -I DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN
         ufw --force enable

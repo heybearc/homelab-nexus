@@ -105,6 +105,11 @@ if grep -q 'ubuntu-authorized-keys-present' "$ROOT/ansible/playbooks/tasks/bind-
   exit 1
 fi
 grep -q 'systemctl restart docker' "$WORKER"
+grep -q 'ufw allow out to any port 443 proto tcp' "$WORKER"
+if grep -q 'ufw allow out 443 proto tcp' "$WORKER"; then
+  echo "worker-https-egress-rule-has-wrong-ufw-syntax"
+  exit 1
+fi
 grep -q 'systemctl restart docker' "$CONTROLLER"
 if grep -R --include='*.yml' -n "{{.Status}}" "$ROOT/ansible/playbooks" | grep -v '{% raw %}'; then
   echo "docker-status-format-is-templated-by-jinja"

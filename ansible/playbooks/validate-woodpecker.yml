@@ -172,6 +172,7 @@
         grep -q 'Bind an existing worker before any guest writes' "$worker"
         grep -q 'audit-authorized-keys' "$controller"
         grep -q 'audit-no-authorized-keys' "{{ playbook_dir }}/tasks/bind-woodpecker-guests.yml"
+        grep -q 'ufw allow out to any port 443 proto tcp' "{{ playbook_dir }}/tasks/configure-ci-worker.yml"
         grep -q 'inf-ci-001-ci-01-seed.iso' "$worker"
         grep -q 'homelab_root.pub' "$worker"
         grep -q 'verify-qemu-bootstrap' "$worker"
