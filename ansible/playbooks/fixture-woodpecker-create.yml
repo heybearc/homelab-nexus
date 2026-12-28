@@ -1,0 +1,41 @@
+---
+# Mock-only create/rerun fixture. Uses the real create task files.
+# Invoked by scripts/ops/test-woodpecker-create-rerun.sh on Linux.
+- name: Fixture Woodpecker guest create and rerun
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../group_vars/current_stable.yml
+    - ../group_vars/woodpecker_deploy.yml
+  vars:
+    woodpecker_validate: false
+    woodpecker_provision: false
+    woodpecker_publish_edge: false
+    woodpecker_github_oauth: false
+    woodpecker_enroll_monitoring: false
+  tasks:
+    - name: Create an owned fixture work directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: inf-ci-001-create-fixture-
+        path: /tmp
+      register: woodpecker_fixture_work
+
+    - name: Record fixture work directory
+      ansible.builtin.set_fact:
+        woodpecker_work_dir: "{{ woodpecker_fixture_work.path }}"
+        woodpecker_fixture_dir: "{{ woodpecker_fixture_work.path }}"
+
+    - name: Include controller create path
+      ansible.builtin.include_tasks: tasks/create-woodpecker-lxc.yml
+      when: woodpecker_fixture_scope | default('all') in ['all', 'controller']
+
+    - name: Include worker create path
+      ansible.builtin.include_tasks: tasks/create-ci-worker-vm.yml
+      when: woodpecker_fixture_scope | default('all') in ['all', 'worker']
+
+    - name: Remove the owned fixture work directory
+      ansible.builtin.file:
+        path: "{{ woodpecker_work_dir }}"
+        state: absent

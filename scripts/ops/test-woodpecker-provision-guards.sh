@@ -6,6 +6,7 @@ BIND="$ROOT/ansible/playbooks/files/woodpecker-guest-bind.py"
 WORKER="$ROOT/ansible/playbooks/tasks/configure-ci-worker.yml"
 CONTROLLER="$ROOT/ansible/playbooks/tasks/configure-woodpecker-controller.yml"
 CREATE_WORKER="$ROOT/ansible/playbooks/tasks/create-ci-worker-vm.yml"
+CREATE_LXC="$ROOT/ansible/playbooks/tasks/create-woodpecker-lxc.yml"
 DEPLOY="$ROOT/ansible/playbooks/deploy-woodpecker.yml"
 
 python3 "$BIND" --self-test
@@ -60,6 +61,17 @@ if grep -q 'StrictHostKeyChecking=accept-new' "$WORKER" "$CREATE_WORKER" "$DEPLO
   echo "ssh-still-accepts-new-host-keys"
   exit 1
 fi
+if grep -q '/root/.ssh/authorized_keys' "$CREATE_WORKER"; then
+  echo "worker-still-imports-node-authorized-keys"
+  exit 1
+fi
+if grep -q 'pct push .*authorized_keys' "$CREATE_LXC"; then
+  echo "controller-still-pushes-authorized-keys"
+  exit 1
+fi
+grep -q 'cicustom' "$CREATE_WORKER"
+grep -q 'homelab_root_pubkey' "$CREATE_WORKER"
+grep -q 'audit-authorized-keys' "$CREATE_LXC"
 grep -q 'systemctl restart docker' "$WORKER"
 grep -q 'systemctl restart docker' "$CONTROLLER"
 grep -q 'set -euo pipefail' "$WORKER"

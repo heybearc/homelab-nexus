@@ -1,4 +1,3 @@
----
 - name: Resolve worker inventory as QEMU
   ansible.builtin.assert:
     that:
@@ -13,6 +12,8 @@
       - ssh
       - -F
       - "{{ homelab_ssh_config }}"
+      - -o
+      - BatchMode=yes
       - "{{ ci_worker_node }}"
       - test
       - -f
@@ -47,75 +48,288 @@
         that:
           - ci_worker_vm_exists.rc != 0
         fail_msg: "VM{{ ci_worker_vmid }} already exists; validation will not reuse or change it."
+    - name: Rendered worker cloud-init carries guest agent and hostname
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - verify-cloudinit-user
+          - "{{ ci_worker_name }}"
+        stdin: "{{ lookup('file', woodpecker_work_dir ~ '/ci-01-user-data.yml') }}"
+      changed_when: false
     - name: Write worker create fixture
       ansible.builtin.copy:
         dest: "{{ woodpecker_fixture_dir }}/worker-create.json"
         mode: "0600"
-        content: "{{ {'type': 'qemu', 'vmid': ci_worker_vmid, 'name': ci_worker_name, 'node': ci_worker_node, 'ip': ci_worker_ip, 'storage': ci_worker_storage, 'image': ci_worker_cloudimg_file, 'sha256': ci_worker_cloudimg_sha256} | to_nice_json }}"
+        content: "{{ {'type': 'qemu', 'vmid': ci_worker_vmid, 'name': ci_worker_name, 'node': ci_worker_node, 'ip': ci_worker_ip, 'storage': ci_worker_storage, 'image': ci_worker_cloudimg_file, 'sha256': ci_worker_cloudimg_sha256, 'sshkeys': 'homelab_root.pub', 'cicustom': 'user=local:snippets/inf-ci-001-ci-01-user-data.yml'} | to_nice_json }}"
 
 - name: Apply worker VM create
   when: not (woodpecker_validate | default(false) | bool)
   block:
-    - name: Existing worker VM must already be a complete ci-01 guest
-      ansible.builtin.shell: |
-        set -euo pipefail
-        cfg="$(ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} qm config {{ ci_worker_vmid }})"
-        printf '%s\n' "$cfg" | python3 {{ playbook_dir }}/files/woodpecker-guest-bind.py bind-qemu {{ ci_worker_name }} {{ ci_worker_ip }} {{ ci_worker_cidr }}
-        printf '%s\n' "$cfg" | grep -q '^scsi0:'
-        printf '%s\n' "$cfg" | grep -q '^ide2:.*cloudinit'
-      args:
-        executable: /bin/bash
-      when: ci_worker_vm_exists.rc == 0
+    - name: Confirm the intended homelab public key file
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - intended-public-key
+        stdin: "{{ lookup('file', homelab_root_pubkey) }}"
       changed_when: false
+      no_log: true
+
+    - name: Bind an existing worker before any guest writes
+      when: ci_worker_vm_exists.rc == 0
+      block:
+        - name: Read existing worker Proxmox config
+          ansible.builtin.command:
+            argv:
+              - ssh
+              - -F
+              - "{{ homelab_ssh_config }}"
+              - -o
+              - BatchMode=yes
+              - "{{ ci_worker_node }}"
+              - qm
+              - config
+              - "{{ ci_worker_vmid }}"
+          register: ci_worker_existing_qm_config
+          changed_when: false
+
+        - name: Existing worker name and IP match the planned guest
+          ansible.builtin.command:
+            argv:
+              - python3
+              - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+              - bind-qemu
+              - "{{ ci_worker_name }}"
+              - "{{ ci_worker_ip }}"
+              - "{{ ci_worker_cidr }}"
+            stdin: "{{ ci_worker_existing_qm_config.stdout }}"
+          changed_when: false
+
+        - name: Existing worker bootstrap data matches the planned guest
+          ansible.builtin.command:
+            argv:
+              - python3
+              - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+              - verify-qemu-bootstrap
+              - "{{ ci_worker_name }}"
+              - "{{ ci_worker_ip }}"
+              - "{{ ci_worker_cidr }}"
+              - "{{ homelab_root_pubkey }}"
+            stdin: "{{ ci_worker_existing_qm_config.stdout }}"
+          changed_when: false
+          no_log: true
 
     - name: Download and verify the Ubuntu 26.04 cloud image
-      ansible.builtin.shell: |
-        set -euo pipefail
-        ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} bash -s <<EOF
-        set -euo pipefail
-        dest="/var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }}"
-        if [ ! -f "\$dest" ]; then
-          curl -fsSL -o "\$dest" "{{ ci_worker_cloudimg_url }}"
-        fi
-        echo "{{ ci_worker_cloudimg_sha256 }}  \$dest" | sha256sum -c -
-        EOF
-      args:
-        executable: /bin/bash
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - bash
+          - -s
+        stdin: |
+          set -euo pipefail
+          dest="/var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }}"
+          if [ ! -f "$dest" ]; then
+            curl -fsSL -o "$dest" "{{ ci_worker_cloudimg_url }}"
+          fi
+          echo "{{ ci_worker_cloudimg_sha256 }}  $dest" | sha256sum -c -
       when: ci_worker_vm_exists.rc != 0
 
-    - name: Create the isolated worker VM
+    - name: Create the isolated worker VM without starting it
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - bash
+          - -s
+        stdin: |
+          set -euo pipefail
+          qm create {{ ci_worker_vmid }} \
+            --name {{ ci_worker_name }} \
+            --ostype l26 \
+            --cpu host \
+            --cores {{ ci_worker_cores }} \
+            --memory {{ ci_worker_memory }} \
+            --scsihw virtio-scsi-single \
+            --net0 virtio,bridge={{ ci_worker_bridge }} \
+            --agent enabled=1 \
+            --onboot 1 \
+            --serial0 socket \
+            --vga serial0 \
+            --description '{{ ci_worker_name }} | isolated Woodpecker worker | {{ ci_worker_ip }}/{{ ci_worker_cidr }}'
+          qm importdisk {{ ci_worker_vmid }} /var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }} {{ ci_worker_storage }}
+          unused="$(qm config {{ ci_worker_vmid }} | awk -F': ' '/^unused/{print $2; exit}')"
+          test -n "$unused"
+          qm set {{ ci_worker_vmid }} --scsi0 "${unused},iothread=1"
+          qm set {{ ci_worker_vmid }} --ide2 {{ ci_worker_storage }}:cloudinit
+          qm set {{ ci_worker_vmid }} --boot order=scsi0
+          qm set {{ ci_worker_vmid }} --ipconfig0 ip={{ ci_worker_ip }}/{{ ci_worker_cidr }},gw={{ ci_worker_gateway }}
+          qm set {{ ci_worker_vmid }} --nameserver {{ woodpecker_nameserver }}
+          qm set {{ ci_worker_vmid }} --searchdomain {{ woodpecker_searchdomain }}
+          qm set {{ ci_worker_vmid }} --ciuser root
+          qm resize {{ ci_worker_vmid }} scsi0 {{ ci_worker_disk }}G
+      when: ci_worker_vm_exists.rc != 0
+
+    - name: Stage worker cloud-init and the intended public key
+      when: ci_worker_vm_exists.rc != 0
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<EOF
-        set -euo pipefail
-        qm create {{ ci_worker_vmid }} \\
-          --name {{ ci_worker_name }} \\
-          --ostype l26 \\
-          --cpu host \\
-          --cores {{ ci_worker_cores }} \\
-          --memory {{ ci_worker_memory }} \\
-          --scsihw virtio-scsi-single \\
-          --net0 virtio,bridge={{ ci_worker_bridge }} \\
-          --agent enabled=1 \\
-          --onboot 1 \\
-          --serial0 socket \\
-          --vga serial0 \\
-          --description '{{ ci_worker_name }} | isolated Woodpecker worker | {{ ci_worker_ip }}/{{ ci_worker_cidr }}'
-        qm importdisk {{ ci_worker_vmid }} /var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }} {{ ci_worker_storage }}
-        unused=\$(qm config {{ ci_worker_vmid }} | awk -F': ' '/^unused/{print \$2; exit}')
-        qm set {{ ci_worker_vmid }} --scsi0 "\${unused},iothread=1"
-        qm set {{ ci_worker_vmid }} --ide2 {{ ci_worker_storage }}:cloudinit
-        qm set {{ ci_worker_vmid }} --boot order=scsi0
-        qm set {{ ci_worker_vmid }} --ipconfig0 ip={{ ci_worker_ip }}/{{ ci_worker_cidr }},gw={{ ci_worker_gateway }}
-        qm set {{ ci_worker_vmid }} --nameserver {{ woodpecker_nameserver }}
-        qm set {{ ci_worker_vmid }} --searchdomain {{ woodpecker_searchdomain }}
-        qm set {{ ci_worker_vmid }} --ciuser root
-        qm set {{ ci_worker_vmid }} --sshkeys /root/.ssh/authorized_keys
-        qm resize {{ ci_worker_vmid }} scsi0 {{ ci_worker_disk }}G
-        qm start {{ ci_worker_vmid }}
-        EOF
+        remote_tmp="$(ssh -F {{ homelab_ssh_config }} -o BatchMode=yes {{ ci_worker_node }} mktemp -d /tmp/inf-ci-001.XXXXXX)"
+        printf '%s\n' "$remote_tmp"
+        scp -F {{ homelab_ssh_config }} -o BatchMode=yes \
+          {{ woodpecker_work_dir }}/ci-01-user-data.yml \
+          {{ homelab_root_pubkey }} \
+          {{ ci_worker_node }}:"$remote_tmp/"
       args:
         executable: /bin/bash
+      register: ci_worker_bootstrap_stage
+      changed_when: true
+      no_log: true
+
+    - name: Record the owned worker node temp directory
+      when: ci_worker_vm_exists.rc != 0
+      ansible.builtin.set_fact:
+        ci_worker_remote_tmp: "{{ ci_worker_bootstrap_stage.stdout_lines[0] | trim }}"
+
+    - name: Attach intended worker cloud-init and the homelab public key
+      when: ci_worker_vm_exists.rc != 0
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - bash
+          - -s
+          - --
+          - "{{ ci_worker_remote_tmp }}"
+        stdin: |
+          set -euo pipefail
+          remote_tmp="$1"
+          mkdir -p /var/lib/vz/snippets
+          install -m 0600 "$remote_tmp/ci-01-user-data.yml" /var/lib/vz/snippets/inf-ci-001-ci-01-user-data.yml
+          python3 - "$remote_tmp/homelab_root.pub" <<'PY'
+          import pathlib, sys
+          text = pathlib.Path(sys.argv[1]).read_text()
+          keys = [line for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
+          if len(keys) != 1:
+              raise SystemExit("conflict: intended homelab public key file must contain exactly one public key")
+          PY
+          qm set {{ ci_worker_vmid }} --sshkeys "$remote_tmp/homelab_root.pub"
+          qm set {{ ci_worker_vmid }} --cicustom user=local:snippets/inf-ci-001-ci-01-user-data.yml
+      changed_when: true
+
+    - name: Read worker Proxmox config after bootstrap attach
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - qm
+          - config
+          - "{{ ci_worker_vmid }}"
+      register: ci_worker_boot_qm_config
+      changed_when: false
+
+    - name: Worker bootstrap config matches the planned guest
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - verify-qemu-bootstrap
+          - "{{ ci_worker_name }}"
+          - "{{ ci_worker_ip }}"
+          - "{{ ci_worker_cidr }}"
+          - "{{ homelab_root_pubkey }}"
+        stdin: "{{ ci_worker_boot_qm_config.stdout }}"
+      changed_when: false
+      no_log: true
+
+    - name: Read effective worker cloud-init user-data
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - qm
+          - cloudinit
+          - dump
+          - "{{ ci_worker_vmid }}"
+          - user
+      register: ci_worker_cloudinit_user
+      changed_when: false
+
+    - name: Effective worker cloud-init installs the guest agent
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - verify-cloudinit-user
+          - "{{ ci_worker_name }}"
+        stdin: "{{ ci_worker_cloudinit_user.stdout }}"
+      changed_when: false
+
+    - name: Read effective worker cloud-init network data
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - qm
+          - cloudinit
+          - dump
+          - "{{ ci_worker_vmid }}"
+          - network
+      register: ci_worker_cloudinit_network
+      changed_when: false
+
+    - name: Effective worker cloud-init network carries the planned IP
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - verify-cloudinit-network
+          - "{{ ci_worker_ip }}"
+        stdin: "{{ ci_worker_cloudinit_network.stdout }}"
+      changed_when: false
+
+    - name: Start the worker VM after first-boot data is attached
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - bash
+          - -s
+        stdin: |
+          set -euo pipefail
+          status="$(qm status {{ ci_worker_vmid }} | awk '{print $2}')"
+          if [ "$status" != "running" ]; then
+            qm start {{ ci_worker_vmid }}
+          fi
       when: ci_worker_vm_exists.rc != 0
 
     - name: Wait for worker QEMU guest agent
@@ -124,6 +338,8 @@
           - ssh
           - -F
           - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
           - "{{ ci_worker_node }}"
           - qm
           - guest
@@ -135,3 +351,21 @@
       retries: 36
       delay: 5
       changed_when: false
+
+    - name: Remove the owned worker node temp directory
+      when:
+        - ci_worker_vm_exists.rc != 0
+        - ci_worker_remote_tmp is defined
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - rm
+          - -rf
+          - --
+          - "{{ ci_worker_remote_tmp }}"
+      changed_when: true

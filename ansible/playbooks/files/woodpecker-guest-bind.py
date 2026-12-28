@@ -2,14 +2,16 @@
 """Bind Woodpecker guests to trusted Proxmox evidence before remote writes.
 
 Reads pct/qm config, QEMU guest-agent network data, and public SSH host keys.
-Audits guest SSH filenames only. Never prints private key material.
-Exit 2 on identity mismatch or unexpected guest credentials.
+Audits guest SSH filenames and authorized public keys. Never prints private
+key material or public key blobs. Exit 2 on identity mismatch or unexpected
+guest credentials.
 """
 from __future__ import annotations
 
 import json
 import os
 import sys
+from urllib.parse import unquote
 
 
 ALLOWED_SSH_NAMES = {
@@ -141,6 +143,119 @@ def audit_ssh_names(names):
     return {"state": "clean", "files": sorted(ALLOWED_SSH_NAMES & set(names))}
 
 
+def parse_public_key_line(line):
+    parts = line.strip().split()
+    if not parts or parts[0].startswith("#"):
+        return None
+    idx = 0
+    while idx < len(parts) and not (
+        parts[idx].startswith("ssh-")
+        or parts[idx].startswith("ecdsa-")
+        or parts[idx].startswith("sk-")
+    ):
+        idx += 1
+    if idx >= len(parts) - 1:
+        fail("conflict: authorized_keys contains a malformed public key")
+    key_type, blob = parts[idx], parts[idx + 1]
+    if "PRIVATE" in line.upper():
+        fail("conflict: authorized_keys evidence included private material")
+    return key_type, blob
+
+
+def intended_public_key(text):
+    keys = []
+    for raw in text.splitlines():
+        parsed = parse_public_key_line(raw)
+        if parsed:
+            keys.append(parsed)
+    if len(keys) != 1:
+        fail("conflict: intended homelab public key file must contain exactly one public key")
+    return keys[0]
+
+
+def audit_authorized_keys(text, intended_text):
+    intended = intended_public_key(intended_text)
+    found = []
+    unexpected = 0
+    for raw in text.splitlines():
+        parsed = parse_public_key_line(raw)
+        if not parsed:
+            continue
+        found.append(parsed)
+        if parsed != intended:
+            unexpected += 1
+    if unexpected:
+        fail(f"conflict: unexpected guest authorized keys: {unexpected}")
+    return {
+        "state": "clean",
+        "intended_present": intended in found,
+        "key_count": len(found),
+    }
+
+
+def merge_authorized_keys(text, intended_text):
+    audit = audit_authorized_keys(text, intended_text)
+    intended_line = None
+    for raw in intended_text.splitlines():
+        if parse_public_key_line(raw):
+            intended_line = raw.strip()
+            break
+    lines = [line.rstrip("\n") for line in text.splitlines()]
+    if not audit["intended_present"]:
+        if lines and lines[-1] != "":
+            lines.append(intended_line)
+        elif not lines:
+            lines = [intended_line]
+        else:
+            lines[-1] = intended_line
+    merged = "\n".join(lines).rstrip() + "\n"
+    audit_authorized_keys(merged, intended_text)
+    return merged
+
+
+def decode_sshkeys(value):
+    return unquote(value or "")
+
+
+def verify_qemu_bootstrap(config_text, name, ip, cidr, intended_text):
+    bound = bind_qemu(config_text, name, ip, cidr)
+    cfg = parse_kv_config(config_text)
+    cicustom = cfg.get("cicustom", "")
+    agent = cfg.get("agent", "")
+    ide2 = cfg.get("ide2", "")
+    sshkeys = decode_sshkeys(cfg.get("sshkeys", ""))
+    if "user=" not in cicustom:
+        fail("conflict: worker cloud-init user-data is not attached")
+    if "cloudinit" not in ide2:
+        fail("conflict: worker cloud-init drive is missing")
+    if "enabled=1" not in agent and agent not in ("1", "enabled=1"):
+        fail("conflict: worker QEMU guest agent is not enabled")
+    if f"ip={ip}/{cidr}" not in cfg.get("ipconfig0", ""):
+        fail("conflict: worker first-boot network does not carry the planned IP")
+    key_audit = audit_authorized_keys(sshkeys, intended_text)
+    if not key_audit["intended_present"] or key_audit["key_count"] != 1:
+        fail("conflict: worker sshkeys are not the intended homelab public key")
+    bound["cicustom"] = cicustom
+    bound["state"] = "bootstrapped"
+    return bound
+
+
+def verify_cloudinit_user(text, hostname):
+    if hostname not in text:
+        fail("conflict: effective cloud-init user-data is missing the worker hostname")
+    if "qemu-guest-agent" not in text:
+        fail("conflict: effective cloud-init user-data does not install qemu-guest-agent")
+    if "PRIVATE" in text.upper():
+        fail("conflict: cloud-init user-data included private material")
+    return {"state": "user-data-ok", "hostname": hostname}
+
+
+def verify_cloudinit_network(text, ip):
+    if ip not in text:
+        fail("conflict: effective cloud-init network data is missing the planned IP")
+    return {"state": "network-ok", "ip": ip}
+
+
 def audit_env_keys(text, allowed):
     found = []
     for raw in text.splitlines():
@@ -170,6 +285,25 @@ def self_test():
     )
     assert known.startswith("10.92.3.89 ssh-ed25519 ")
     assert audit_ssh_names(["authorized_keys", "known_hosts"])["state"] == "clean"
+    intended = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n"
+    extra = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureUnexpectedKey other\n"
+    assert audit_authorized_keys("", intended)["intended_present"] is False
+    assert audit_authorized_keys(intended, intended)["intended_present"] is True
+    merged = merge_authorized_keys("", intended)
+    assert audit_authorized_keys(merged, intended)["intended_present"] is True
+    preserved = merge_authorized_keys(intended, intended)
+    assert preserved == intended
+    qemu_boot = (
+        "name: ci-01\n"
+        "agent: enabled=1\n"
+        "ide2: truenas-proxmox:vm-214-cloudinit,media=cdrom\n"
+        "ipconfig0: ip=10.92.3.89/24,gw=10.92.3.1\n"
+        "cicustom: user=local:snippets/inf-ci-001-ci-01-user-data.yml\n"
+        "sshkeys: ssh-ed25519%20AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey%20homelab_root\n"
+    )
+    assert verify_qemu_bootstrap(qemu_boot, "ci-01", "10.92.3.89", "24", intended)["state"] == "bootstrapped"
+    assert verify_cloudinit_user("#cloud-config\nhostname: ci-01\npackages:\n  - qemu-guest-agent\n", "ci-01")["state"] == "user-data-ok"
+    assert verify_cloudinit_network("network:\n  ethernets:\n    eth0:\n      addresses: [10.92.3.89/24]\n", "10.92.3.89")["state"] == "network-ok"
     env = "\n".join(
         [
             "WOODPECKER_SERVER=10.92.3.88:9000",
@@ -202,6 +336,13 @@ def self_test():
         lambda: public_host_key_line("10.92.3.89", "ssh-ed25519 AAA PRIVATE KEY"),
         lambda: audit_ssh_names(["authorized_keys", "id_ed25519"]),
         lambda: audit_ssh_names(["authorized_keys", "github_deploy"]),
+        lambda: audit_authorized_keys(intended + extra, intended),
+        lambda: audit_authorized_keys("ssh-ed25519 AAA PRIVATE KEY\n", intended),
+        lambda: intended_public_key(intended + extra),
+        lambda: verify_qemu_bootstrap(qemu_boot.replace("cicustom: user=local:snippets/inf-ci-001-ci-01-user-data.yml\n", ""), "ci-01", "10.92.3.89", "24", intended),
+        lambda: verify_qemu_bootstrap(qemu_boot.replace("10.92.3.89", "10.92.3.99"), "ci-01", "10.92.3.89", "24", intended),
+        lambda: verify_cloudinit_user("#cloud-config\nhostname: ci-01\n", "ci-01"),
+        lambda: verify_cloudinit_network("addresses: [10.92.3.99/24]\n", "10.92.3.89"),
         lambda: audit_env_keys(env + "\nWOODPECKER_GITHUB_SECRET=nope\n", allowed),
         lambda: audit_env_keys(env + "\nKUBECONFIG=/root/.kube/config\n", allowed),
     ]
@@ -243,6 +384,23 @@ def main(argv):
     elif command == "audit-env-keys":
         allowed = argv[2].split(",")
         json.dump(audit_env_keys(stdin, allowed), sys.stdout)
+    elif command == "audit-authorized-keys":
+        intended_text = open(argv[2], encoding="utf-8").read()
+        json.dump(audit_authorized_keys(stdin, intended_text), sys.stdout)
+    elif command == "merge-authorized-keys":
+        intended_text = open(argv[2], encoding="utf-8").read()
+        sys.stdout.write(merge_authorized_keys(stdin, intended_text))
+        return 0
+    elif command == "verify-qemu-bootstrap":
+        intended_text = open(argv[5], encoding="utf-8").read()
+        json.dump(verify_qemu_bootstrap(stdin, argv[2], argv[3], argv[4], intended_text), sys.stdout)
+    elif command == "verify-cloudinit-user":
+        json.dump(verify_cloudinit_user(stdin, argv[2]), sys.stdout)
+    elif command == "verify-cloudinit-network":
+        json.dump(verify_cloudinit_network(stdin, argv[2]), sys.stdout)
+    elif command == "intended-public-key":
+        key_type, blob = intended_public_key(stdin)
+        json.dump({"state": "clean", "type": key_type, "blob_len": len(blob)}, sys.stdout)
     else:
         fail(f"unknown command {command}")
     sys.stdout.write("\n")

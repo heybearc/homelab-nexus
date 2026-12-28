@@ -155,6 +155,37 @@
     - name: Check pinned images and Docker port restrictions on the lab Docker host
       ansible.builtin.include_tasks: tasks/validate-woodpecker-lab.yml
 
+    - name: Create path refuses authorized_keys overwrite and unbound existing guests
+      ansible.builtin.shell: |
+        set -euo pipefail
+        controller="{{ playbook_dir }}/tasks/create-woodpecker-lxc.yml"
+        worker="{{ playbook_dir }}/tasks/create-ci-worker-vm.yml"
+        if grep -q 'pct push .*authorized_keys' "$controller"; then
+          echo 'controller create still pushes authorized_keys'
+          exit 1
+        fi
+        if grep -q '/root/.ssh/authorized_keys' "$worker"; then
+          echo 'worker create still imports node authorized_keys'
+          exit 1
+        fi
+        grep -q 'Bind an existing controller before any guest writes' "$controller"
+        grep -q 'Bind an existing worker before any guest writes' "$worker"
+        grep -q 'audit-authorized-keys' "$controller"
+        grep -q 'cicustom' "$worker"
+        grep -q 'verify-qemu-bootstrap' "$worker"
+        grep -q 'homelab_root_pubkey' "$worker"
+        echo create-path-guards-ok
+      args:
+        executable: /bin/bash
+      register: woodpecker_create_path_guards
+      changed_when: false
+
+    - name: Create path guards passed
+      ansible.builtin.assert:
+        that:
+          - woodpecker_create_path_guards.rc == 0
+          - "'create-path-guards-ok' in woodpecker_create_path_guards.stdout"
+
     - name: Include controller create path
       ansible.builtin.include_tasks: tasks/create-woodpecker-lxc.yml
 

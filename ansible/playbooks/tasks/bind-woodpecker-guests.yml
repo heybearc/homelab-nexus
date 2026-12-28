@@ -147,8 +147,12 @@
           - "{{ woodpecker_ctid }}"
           - --
           - bash
-          - -c
-          - "set -euo pipefail; if [ -d /root/.ssh ]; then ls -1 /root/.ssh; fi"
+          - -s
+        stdin: |
+          set -euo pipefail
+          if [ -d /root/.ssh ]; then
+            ls -1 /root/.ssh
+          fi
       register: woodpecker_live_ct_ssh_names
       changed_when: false
 
@@ -294,8 +298,12 @@
           - GlobalKnownHostsFile=/dev/null
           - "root@{{ ci_worker_ip }}"
           - bash
-          - -c
-          - "set -euo pipefail; if [ -d /root/.ssh ]; then ls -1 /root/.ssh; fi"
+          - -s
+        stdin: |
+          set -euo pipefail
+          if [ -d /root/.ssh ]; then
+            ls -1 /root/.ssh
+          fi
       register: woodpecker_live_vm_ssh_names
       changed_when: false
 
