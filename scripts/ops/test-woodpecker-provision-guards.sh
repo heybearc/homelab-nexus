@@ -1,0 +1,88 @@
+#!/bin/bash
+# Isolated INF-CI-001 negative cases for apply guards. No guest writes.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+BIND="$ROOT/ansible/playbooks/files/woodpecker-guest-bind.py"
+WORKER="$ROOT/ansible/playbooks/tasks/configure-ci-worker.yml"
+CONTROLLER="$ROOT/ansible/playbooks/tasks/configure-woodpecker-controller.yml"
+CREATE_WORKER="$ROOT/ansible/playbooks/tasks/create-ci-worker-vm.yml"
+DEPLOY="$ROOT/ansible/playbooks/deploy-woodpecker.yml"
+
+python3 "$BIND" --self-test
+
+WORKDIR="$(mktemp -d /tmp/inf-ci-001-guard.XXXXXX)"
+trap 'rm -rf -- "$WORKDIR"' EXIT
+
+set +e
+printf '%s\n' 'authorized_keys' 'id_ed25519' | python3 "$BIND" audit-ssh-names >"$WORKDIR/ssh.out" 2>"$WORKDIR/ssh.err"
+ssh_rc=$?
+set -e
+test "$ssh_rc" -eq 2
+grep -q 'id_ed25519' "$WORKDIR/ssh.err"
+if grep -qi 'PRIVATE' "$WORKDIR/ssh.err" "$WORKDIR/ssh.out"; then
+  echo "ssh-audit-exposed-material"
+  exit 1
+fi
+echo "unexpected-ssh-key-refused"
+
+set +e
+printf '%s\n' 'name: ci-01' 'ipconfig0: ip=10.92.3.99/24,gw=10.92.3.1' \
+  | python3 "$BIND" bind-qemu ci-01 10.92.3.89 24 >"$WORKDIR/ip.out" 2>"$WORKDIR/ip.err"
+ip_rc=$?
+set -e
+test "$ip_rc" -eq 2
+grep -q 'conflict:' "$WORKDIR/ip.err"
+echo "mismatched-worker-ip-refused"
+
+set +e
+printf '%s\n' \
+  'WOODPECKER_SERVER=10.92.3.88:9000' \
+  'WOODPECKER_AGENT_SECRET=validate-agent-secret-not-for-lab' \
+  'WOODPECKER_HOSTNAME=ci-01' \
+  'WOODPECKER_MAX_WORKFLOWS=1' \
+  'WOODPECKER_BACKEND=docker' \
+  'WOODPECKER_HEALTHCHECK=true' \
+  'WOODPECKER_HEALTHCHECK_ADDR=127.0.0.1:3000' \
+  'WOODPECKER_GITHUB_SECRET=nope' \
+  | python3 "$BIND" audit-env-keys \
+    'WOODPECKER_SERVER,WOODPECKER_AGENT_SECRET,WOODPECKER_HOSTNAME,WOODPECKER_MAX_WORKFLOWS,WOODPECKER_BACKEND,WOODPECKER_HEALTHCHECK,WOODPECKER_HEALTHCHECK_ADDR' \
+    >"$WORKDIR/env.out" 2>"$WORKDIR/env.err"
+env_rc=$?
+set -e
+test "$env_rc" -eq 2
+echo "job-credential-env-refused"
+
+if grep -q 'rm -f /root/.ssh/id_rsa' "$WORKER"; then
+  echo "worker-still-deletes-root-keys"
+  exit 1
+fi
+if grep -q 'StrictHostKeyChecking=accept-new' "$WORKER" "$CREATE_WORKER" "$DEPLOY"; then
+  echo "ssh-still-accepts-new-host-keys"
+  exit 1
+fi
+grep -q 'systemctl restart docker' "$WORKER"
+grep -q 'systemctl restart docker' "$CONTROLLER"
+grep -q 'set -euo pipefail' "$WORKER"
+grep -q 'set -euo pipefail' "$CONTROLLER"
+
+# Nested shell without pipefail can hide a failed inner command.
+set +e
+bash -c 'false; echo nested-without-failfast'
+loose_rc=$?
+bash -c 'set -euo pipefail; false; echo nested-without-failfast'
+strict_rc=$?
+set -e
+test "$loose_rc" -eq 0
+test "$strict_rc" -ne 0
+echo "nested-shell-failfast-ok"
+
+owned="$(mktemp -d /tmp/inf-ci-001-guard-owned.XXXXXX)"
+unowned="$(mktemp /tmp/inf-ci-001-guard-unowned.XXXXXX)"
+printf 'keep\n' >"$owned/owned.txt"
+printf 'keep\n' >"$unowned"
+rm -rf -- "$owned"
+test ! -e "$owned"
+test -f "$unowned"
+rm -f -- "$unowned"
+echo "owned-temp-cleanup-ok"
+echo "provision-guards-ok"

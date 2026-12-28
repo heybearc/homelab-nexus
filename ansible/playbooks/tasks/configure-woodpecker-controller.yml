@@ -1,4 +1,3 @@
----
 - name: Render controller compose and env
   ansible.builtin.template:
     src: "{{ item.src }}"
@@ -6,15 +5,15 @@
     mode: "0600"
   loop:
     - src: ../templates/woodpecker-server-compose.yml.j2
-      dest: "{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-server-compose.yml"
+      dest: "{{ woodpecker_work_dir }}/woodpecker-server-compose.yml"
     - src: ../templates/woodpecker-server.env.j2
-      dest: "{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-server.env"
+      dest: "{{ woodpecker_work_dir }}/woodpecker-server.env"
   no_log: true
 
 - name: Check controller published ports before any service start
   ansible.builtin.shell: |
     set -euo pipefail
-    compose="{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-server-compose.yml"
+    compose="{{ woodpecker_work_dir }}/woodpecker-server-compose.yml"
     python3 - "$compose" "{{ woodpecker_ip }}" "{{ woodpecker_port }}" "{{ woodpecker_grpc_port }}" <<'PY'
     import sys, re
     path, ip, ui, grpc = sys.argv[1:]
@@ -39,7 +38,7 @@
 - name: Assert held identity in the rendered controller env
   ansible.builtin.shell: |
     set -euo pipefail
-    envfile="{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-server.env"
+    envfile="{{ woodpecker_work_dir }}/woodpecker-server.env"
     python3 - "$envfile" "{{ woodpecker_github_oauth | bool }}" <<'PY'
     import sys
     path, oauth = sys.argv[1:]
@@ -102,16 +101,17 @@
     - name: Install Docker on the controller
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update -qq
-          apt-get install -y -qq ca-certificates curl openssl ufw
-          if ! command -v docker >/dev/null; then
-            curl -fsSL https://get.docker.com | sh
-            systemctl enable --now docker
-          fi
-          mkdir -p /opt/woodpecker/postgres /opt/woodpecker/data
-        '"
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} pct exec {{ woodpecker_ctid }} -- bash -s <<'EOF'
+        set -euo pipefail
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get install -y -qq ca-certificates curl openssl ufw
+        if ! command -v docker >/dev/null; then
+          curl -fsSL https://get.docker.com | sh
+          systemctl enable --now docker
+        fi
+        mkdir -p /opt/woodpecker/postgres /opt/woodpecker/data
+        EOF
       args:
         executable: /bin/bash
       changed_when: true
@@ -119,20 +119,21 @@
     - name: Add controller firewall rules without reset
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
-          ufw status >/dev/null
-          ufw default deny incoming
-          ufw default allow outgoing
-          ufw allow from 10.92.0.0/16 to any port 22 proto tcp
-          ufw allow from {{ woodpecker_dns_target_ip }} to any port {{ woodpecker_port }} proto tcp
-          ufw allow from {{ ci_worker_ip }} to any port {{ woodpecker_grpc_port }} proto tcp
-          ufw allow from 10.92.3.2 to any port 9100 proto tcp
-          iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_port }} -j DROP || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_port }} -j DROP
-          iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_port }} -s {{ woodpecker_dns_target_ip }} -j RETURN || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_port }} -s {{ woodpecker_dns_target_ip }} -j RETURN
-          iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -j DROP || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -j DROP
-          iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -s {{ ci_worker_ip }} -j RETURN || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -s {{ ci_worker_ip }} -j RETURN
-          ufw --force enable
-        '"
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} pct exec {{ woodpecker_ctid }} -- bash -s <<EOF
+        set -euo pipefail
+        ufw status >/dev/null
+        ufw default deny incoming
+        ufw default allow outgoing
+        ufw allow from 10.92.0.0/16 to any port 22 proto tcp
+        ufw allow from {{ woodpecker_dns_target_ip }} to any port {{ woodpecker_port }} proto tcp
+        ufw allow from {{ ci_worker_ip }} to any port {{ woodpecker_grpc_port }} proto tcp
+        ufw allow from 10.92.3.2 to any port 9100 proto tcp
+        iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_port }} -j DROP || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_port }} -j DROP
+        iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_port }} -s {{ woodpecker_dns_target_ip }} -j RETURN || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_port }} -s {{ woodpecker_dns_target_ip }} -j RETURN
+        iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -j DROP || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -j DROP
+        iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -s {{ ci_worker_ip }} -j RETURN || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -s {{ ci_worker_ip }} -j RETURN
+        ufw --force enable
+        EOF
       args:
         executable: /bin/bash
       changed_when: true
@@ -145,9 +146,42 @@
     - name: Copy controller compose and keep the stack stopped without forge credentials
       ansible.builtin.shell: |
         set -euo pipefail
-        scp -F {{ homelab_ssh_config }} /tmp/woodpecker-server-compose.yml /tmp/woodpecker-server.env {{ woodpecker_node }}:/tmp/
-        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct push {{ woodpecker_ctid }} /tmp/woodpecker-server-compose.yml /opt/woodpecker/docker-compose.yml && pct push {{ woodpecker_ctid }} /tmp/woodpecker-server.env /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- chmod 600 /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- bash -c 'cd /opt/woodpecker && docker compose pull && docker compose create && docker compose stop && test -z \"\$(docker ps -q --filter name=woodpecker-server)\" && test -z \"\$(docker ps -q --filter name=woodpecker-postgres)\" && echo controller-held-stopped' && rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml"
-        rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml
+        remote_tmp="$(ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} 'mktemp -d /tmp/inf-ci-001.XXXXXX')"
+        cleanup() {
+          ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "rm -rf -- '$remote_tmp'"
+        }
+        trap cleanup EXIT
+        scp -F {{ homelab_ssh_config }} {{ woodpecker_work_dir }}/woodpecker-server-compose.yml {{ woodpecker_work_dir }}/woodpecker-server.env {{ woodpecker_node }}:"$remote_tmp/"
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} bash -s <<EOF
+        set -euo pipefail
+        pct push {{ woodpecker_ctid }} "$remote_tmp/woodpecker-server-compose.yml" /opt/woodpecker/docker-compose.yml
+        pct push {{ woodpecker_ctid }} "$remote_tmp/woodpecker-server.env" /opt/woodpecker/.env
+        pct exec {{ woodpecker_ctid }} -- chmod 600 /opt/woodpecker/.env
+        EOF
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} pct exec {{ woodpecker_ctid }} -- bash -s <<'HOLD'
+        set -euo pipefail
+        cd /opt/woodpecker
+        docker compose pull
+        docker compose create
+        docker compose stop
+        systemctl restart docker
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+          docker info >/dev/null 2>&1 && break
+          sleep 1
+        done
+        docker info >/dev/null
+        test -z "$(docker ps -q --filter name=woodpecker-server)"
+        test -z "$(docker ps -q --filter name=woodpecker-postgres)"
+        server_status="$(docker ps -a --filter name=woodpecker-server --format '{{.Status}}')"
+        postgres_status="$(docker ps -a --filter name=woodpecker-postgres --format '{{.Status}}')"
+        echo "controller-status=$server_status"
+        echo "postgres-status=$postgres_status"
+        echo "$server_status" | grep -vq Restarting
+        echo "$postgres_status" | grep -vq Restarting
+        echo "$server_status" | grep -Eq 'Created|Exited'
+        echo "$postgres_status" | grep -Eq 'Created|Exited'
+        echo controller-held-stopped
+        HOLD
       args:
         executable: /bin/bash
       no_log: true
@@ -156,9 +190,24 @@
     - name: Copy compose into the controller and start it
       ansible.builtin.shell: |
         set -euo pipefail
-        scp -F {{ homelab_ssh_config }} /tmp/woodpecker-server-compose.yml /tmp/woodpecker-server.env {{ woodpecker_node }}:/tmp/
-        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct push {{ woodpecker_ctid }} /tmp/woodpecker-server-compose.yml /opt/woodpecker/docker-compose.yml && pct push {{ woodpecker_ctid }} /tmp/woodpecker-server.env /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- chmod 600 /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- bash -c 'cd /opt/woodpecker && docker compose pull && docker compose up -d' && rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml"
-        rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml
+        remote_tmp="$(ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} 'mktemp -d /tmp/inf-ci-001.XXXXXX')"
+        cleanup() {
+          ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "rm -rf -- '$remote_tmp'"
+        }
+        trap cleanup EXIT
+        scp -F {{ homelab_ssh_config }} {{ woodpecker_work_dir }}/woodpecker-server-compose.yml {{ woodpecker_work_dir }}/woodpecker-server.env {{ woodpecker_node }}:"$remote_tmp/"
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} bash -s <<EOF
+        set -euo pipefail
+        pct push {{ woodpecker_ctid }} "$remote_tmp/woodpecker-server-compose.yml" /opt/woodpecker/docker-compose.yml
+        pct push {{ woodpecker_ctid }} "$remote_tmp/woodpecker-server.env" /opt/woodpecker/.env
+        pct exec {{ woodpecker_ctid }} -- chmod 600 /opt/woodpecker/.env
+        EOF
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} pct exec {{ woodpecker_ctid }} -- bash -s <<'START'
+        set -euo pipefail
+        cd /opt/woodpecker
+        docker compose pull
+        docker compose up -d
+        START
       args:
         executable: /bin/bash
       no_log: true
@@ -167,14 +216,15 @@
     - name: Confirm effective controller listeners after start
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
-          ss -lnt | grep -F \"{{ woodpecker_ip }}:{{ woodpecker_port }}\"
-          ss -lnt | grep -F \"{{ woodpecker_ip }}:{{ woodpecker_grpc_port }}\"
-          if ss -lnt | grep -E \"0.0.0.0:{{ woodpecker_port }}|:::{{ woodpecker_port }}|0.0.0.0:{{ woodpecker_grpc_port }}|:5432\"; then
-            echo wildcard-or-db-listener
-            exit 1
-          fi
-        '"
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} pct exec {{ woodpecker_ctid }} -- bash -s <<EOF
+        set -euo pipefail
+        ss -lnt | grep -F "{{ woodpecker_ip }}:{{ woodpecker_port }}"
+        ss -lnt | grep -F "{{ woodpecker_ip }}:{{ woodpecker_grpc_port }}"
+        if ss -lnt | grep -E "0.0.0.0:{{ woodpecker_port }}|:::{{ woodpecker_port }}|0.0.0.0:{{ woodpecker_grpc_port }}|:5432"; then
+          echo wildcard-or-db-listener
+          exit 1
+        fi
+        EOF
       args:
         executable: /bin/bash
       changed_when: false

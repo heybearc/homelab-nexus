@@ -36,7 +36,7 @@
 - name: Render cloud-init user-data
   ansible.builtin.template:
     src: ../templates/ci-worker-cloud-init.yml.j2
-    dest: "{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/ci-01-user-data.yml"
+    dest: "{{ woodpecker_work_dir }}/ci-01-user-data.yml"
     mode: "0600"
 
 - name: Validation records the worker create plan
@@ -59,14 +59,10 @@
     - name: Existing worker VM must already be a complete ci-01 guest
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<'EOF'
-        set -euo pipefail
-        cfg="$(qm config {{ ci_worker_vmid }})"
-        echo "$cfg" | awk -F': ' '/^name:/{print $2}' | grep -qx '{{ ci_worker_name }}'
-        echo "$cfg" | grep -q '^scsi0:'
-        echo "$cfg" | grep -q '^ide2:.*cloudinit'
-        echo "$cfg" | grep -F 'ip={{ ci_worker_ip }}/{{ ci_worker_cidr }}'
-        EOF
+        cfg="$(ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} qm config {{ ci_worker_vmid }})"
+        printf '%s\n' "$cfg" | python3 {{ playbook_dir }}/files/woodpecker-guest-bind.py bind-qemu {{ ci_worker_name }} {{ ci_worker_ip }} {{ ci_worker_cidr }}
+        printf '%s\n' "$cfg" | grep -q '^scsi0:'
+        printf '%s\n' "$cfg" | grep -q '^ide2:.*cloudinit'
       args:
         executable: /bin/bash
       when: ci_worker_vm_exists.rc == 0
@@ -75,13 +71,13 @@
     - name: Download and verify the Ubuntu 26.04 cloud image
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<'EOF'
+        ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} bash -s <<EOF
         set -euo pipefail
         dest="/var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }}"
-        if [ ! -f "$dest" ]; then
-          curl -fsSL -o "$dest" "{{ ci_worker_cloudimg_url }}"
+        if [ ! -f "\$dest" ]; then
+          curl -fsSL -o "\$dest" "{{ ci_worker_cloudimg_url }}"
         fi
-        echo "{{ ci_worker_cloudimg_sha256 }}  $dest" | sha256sum -c -
+        echo "{{ ci_worker_cloudimg_sha256 }}  \$dest" | sha256sum -c -
         EOF
       args:
         executable: /bin/bash
@@ -122,22 +118,20 @@
         executable: /bin/bash
       when: ci_worker_vm_exists.rc != 0
 
-    - name: Wait for worker SSH
+    - name: Wait for worker QEMU guest agent
       ansible.builtin.command:
         argv:
           - ssh
-          - -i
-          - "{{ homelab_root_key }}"
-          - -o
-          - BatchMode=yes
-          - -o
-          - ConnectTimeout=5
-          - -o
-          - StrictHostKeyChecking=accept-new
-          - "root@{{ ci_worker_ip }}"
-          - hostname
-      register: ci_worker_ssh_wait
-      until: ci_worker_ssh_wait.rc == 0
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - "{{ ci_worker_node }}"
+          - qm
+          - guest
+          - cmd
+          - "{{ ci_worker_vmid }}"
+          - ping
+      register: ci_worker_agent_wait
+      until: ci_worker_agent_wait.rc == 0
       retries: 36
       delay: 5
       changed_when: false

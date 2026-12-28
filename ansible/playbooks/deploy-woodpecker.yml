@@ -43,11 +43,25 @@
         - not (woodpecker_provision | bool)
         - not (woodpecker_validate | bool)
 
+    - name: Create an owned local work directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: inf-ci-001-woodpecker-
+        path: /tmp
+      register: woodpecker_work_dir_tmp
+
+    - name: Record the owned local work directory
+      ansible.builtin.set_fact:
+        woodpecker_work_dir: "{{ woodpecker_work_dir_tmp.path }}"
+
     - name: Create controller LXC
       ansible.builtin.include_tasks: tasks/create-woodpecker-lxc.yml
 
     - name: Create isolated worker VM
       ansible.builtin.include_tasks: tasks/create-ci-worker-vm.yml
+
+    - name: Bind guest IP and SSH identity from Proxmox evidence
+      ansible.builtin.include_tasks: tasks/bind-woodpecker-guests.yml
 
     - name: Register controller in NetBox
       ansible.builtin.include_tasks: tasks/netbox-register-container.yml
@@ -118,22 +132,30 @@
     - name: Confirm provisioned stacks stay stopped without forge credentials
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
-          test -z \"\$(docker ps -q --filter name=woodpecker-server)\"
-          test -z \"\$(docker ps -q --filter name=woodpecker-postgres)\"
-          restarting=\$(docker ps -a --filter name=woodpecker-server --format \"{{.Status}}\")
-          echo \"controller-status=\$restarting\"
-          echo \"\$restarting\" | grep -vq Restarting
-        '"
-        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
-          running=\$(docker ps -q --filter name=woodpecker-agent)
-          test -z \"\$running\"
-          restarting=\$(docker ps -a --filter name=woodpecker-agent --format \"{{.Status}}\")
-          echo \"worker-status=\$restarting\"
-          echo \"\$restarting\" | grep -vq Restarting
-        '"
-        public_dns=\$(dig +short {{ woodpecker_domain }} A @1.1.1.1 | tr -d \"[:space:]\")
-        test -z \"\$public_dns\"
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} pct exec {{ woodpecker_ctid }} -- bash -s <<'EOF'
+        set -euo pipefail
+        test -z "$(docker ps -q --filter name=woodpecker-server)"
+        test -z "$(docker ps -q --filter name=woodpecker-postgres)"
+        server_status="$(docker ps -a --filter name=woodpecker-server --format '{{.Status}}')"
+        postgres_status="$(docker ps -a --filter name=woodpecker-postgres --format '{{.Status}}')"
+        echo "controller-status=$server_status"
+        echo "postgres-status=$postgres_status"
+        echo "$server_status" | grep -vq Restarting
+        echo "$postgres_status" | grep -vq Restarting
+        EOF
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes -o IdentitiesOnly=yes \
+          -o StrictHostKeyChecking=yes \
+          -o UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts \
+          -o GlobalKnownHostsFile=/dev/null \
+          root@{{ ci_worker_ip }} bash -s <<'EOF'
+        set -euo pipefail
+        test -z "$(docker ps -q --filter name=woodpecker-agent)"
+        worker_status="$(docker ps -a --filter name=woodpecker-agent --format '{{.Status}}')"
+        echo "worker-status=$worker_status"
+        echo "$worker_status" | grep -vq Restarting
+        EOF
+        public_dns=$(dig +short {{ woodpecker_domain }} A @1.1.1.1 | tr -d '[:space:]')
+        test -z "$public_dns"
         echo provision-held-stacks-stopped
       args:
         executable: /bin/bash
@@ -162,3 +184,9 @@
       when:
         - woodpecker_validate | bool
         - not (woodpecker_enroll_monitoring | bool)
+
+    - name: Remove the owned local work directory
+      ansible.builtin.file:
+        path: "{{ woodpecker_work_dir }}"
+        state: absent
+      when: woodpecker_work_dir is defined

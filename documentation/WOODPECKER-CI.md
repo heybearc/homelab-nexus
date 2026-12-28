@@ -41,8 +41,10 @@ TLS: NPM Let's Encrypt on the existing edge.
 - Do not change Technitium, Wix DNS, NPM, or firewall until the routing plan is approved.
 - Do not create a GitHub OAuth app or webhook until identity review.
 - Worker has no deploy credentials, kubeconfig, or app `.env` files.
+- Unexpected guest SSH keys fail closed and stay in place. Apply does not delete `/root/.ssh/id_rsa` or other key files, and it does not print key material.
+- Remote writes bind CT213 and VM214 to Proxmox config, guest-agent address, and the guest SSH host public key. Reruns use the same evidence. `StrictHostKeyChecking=accept-new` is not used.
 - `WOODPECKER_GITHUB` stays false until OAuth client values exist in `ansible/secrets/woodpecker.env`.
-- Private provision copies compose files and leaves the controller and worker stopped. Woodpecker 3.21 exits with `forge not configured` when GitHub is off, and `restart: unless-stopped` would otherwise loop.
+- Private provision copies compose files and leaves the controller and worker stopped. After `docker compose create && docker compose stop`, Docker is restarted and the stacks must still be stopped. Woodpecker 3.21 exits with `forge not configured` when GitHub is off, and `restart: unless-stopped` would otherwise loop.
 - Do not add Woodpecker pipelines to fleet app repos while CI-off remains in force.
 
 ## Image provenance
@@ -76,7 +78,9 @@ Expected result:
 
 - CT213 `woodpecker-01` on prox2 and VM214 `ci-01` on prox3 exist, or a rerun reuses those owned guests
 - conflicting IDs or names fail closed
-- compose files are present; `woodpecker-server`, `woodpecker-postgres`, and `woodpecker-agent` stay stopped
+- IP and SSH identity match Proxmox evidence before remote writes, including reruns
+- unexpected guest SSH keys fail closed and are preserved
+- compose files are present; `woodpecker-server`, `woodpecker-postgres`, and `woodpecker-agent` stay stopped across Docker restart
 - no restart loop, no public DNS, no NPM host, no GitHub OAuth app
 - qa-01 CT115 and DevAscent CT211/CT212 stay untouched
 
@@ -86,7 +90,8 @@ Rerun is allowed only when CT213 is already `woodpecker-01` LXC on prox2 and VM2
 
 - `pct config 213` hostname `woodpecker-01`, IP `10.92.3.88`
 - `qm config 214` name `ci-01`, IP `10.92.3.89`
-- controller and worker: `docker ps` shows no Woodpecker containers; `docker ps -a` shows Created or Exited, not Restarting
+- controller and worker: `docker ps` shows no Woodpecker containers; `docker ps -a` shows Created or Exited, not Restarting, including after Docker restart
+- guest SSH directories contain only expected public files; unexpected keys remain and fail the apply
 - `dig +short ci.cloudigan.net A @1.1.1.1` is empty
 - Technitium and NPM have no `ci.cloudigan.net` host
 - CT115, CT211, and CT212 remain running

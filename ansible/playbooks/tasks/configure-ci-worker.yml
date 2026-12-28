@@ -1,4 +1,3 @@
----
 - name: Render agent compose and env
   ansible.builtin.template:
     src: "{{ item.src }}"
@@ -6,15 +5,15 @@
     mode: "0600"
   loop:
     - src: ../templates/woodpecker-agent-compose.yml.j2
-      dest: "{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-agent-compose.yml"
+      dest: "{{ woodpecker_work_dir }}/woodpecker-agent-compose.yml"
     - src: ../templates/woodpecker-agent.env.j2
-      dest: "{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-agent.env"
+      dest: "{{ woodpecker_work_dir }}/woodpecker-agent.env"
   no_log: true
 
 - name: Check worker published ports before any service start
   ansible.builtin.shell: |
     set -euo pipefail
-    compose="{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-agent-compose.yml"
+    compose="{{ woodpecker_work_dir }}/woodpecker-agent-compose.yml"
     python3 - "$compose" <<'PY'
     import sys
     text = open(sys.argv[1]).read()
@@ -29,6 +28,17 @@
     executable: /bin/bash
   register: woodpecker_worker_ports
   changed_when: false
+
+- name: Worker env carries no forge or job credentials
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+      - audit-env-keys
+      - "WOODPECKER_SERVER,WOODPECKER_AGENT_SECRET,WOODPECKER_HOSTNAME,WOODPECKER_MAX_WORKFLOWS,WOODPECKER_BACKEND,WOODPECKER_HEALTHCHECK,WOODPECKER_HEALTHCHECK_ADDR"
+    stdin: "{{ lookup('file', woodpecker_work_dir ~ '/woodpecker-agent.env') }}"
+  changed_when: false
+  no_log: true
 
 - name: Record intended worker firewall rules without resetting
   ansible.builtin.copy:
@@ -56,40 +66,81 @@
     - name: Update worker packages and install Docker
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -i {{ homelab_root_key }} -o BatchMode=yes -o StrictHostKeyChecking=accept-new root@{{ ci_worker_ip }} "bash -c '
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update -qq
-          apt-get upgrade -y -qq
-          apt-get install -y -qq ca-certificates curl qemu-guest-agent ufw
-          systemctl enable --now qemu-guest-agent
-          if ! command -v docker >/dev/null; then
-            curl -fsSL https://get.docker.com | sh
-            systemctl enable --now docker
-          fi
-          mkdir -p /opt/woodpecker-agent
-          rm -f /root/.ssh/id_rsa /root/.ssh/id_ed25519
-        '"
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes -o IdentitiesOnly=yes \
+          -o StrictHostKeyChecking=yes \
+          -o UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts \
+          -o GlobalKnownHostsFile=/dev/null \
+          root@{{ ci_worker_ip }} bash -s <<'EOF'
+        set -euo pipefail
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq
+        apt-get upgrade -y -qq
+        apt-get install -y -qq ca-certificates curl qemu-guest-agent ufw
+        systemctl enable --now qemu-guest-agent
+        if ! command -v docker >/dev/null; then
+          curl -fsSL https://get.docker.com | sh
+          systemctl enable --now docker
+        fi
+        mkdir -p /opt/woodpecker-agent
+        EOF
       args:
         executable: /bin/bash
       changed_when: true
 
+    - name: List worker SSH filenames after package install
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -i
+          - "{{ homelab_root_key }}"
+          - -o
+          - BatchMode=yes
+          - -o
+          - IdentitiesOnly=yes
+          - -o
+          - StrictHostKeyChecking=yes
+          - -o
+          - "UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts"
+          - -o
+          - GlobalKnownHostsFile=/dev/null
+          - "root@{{ ci_worker_ip }}"
+          - bash
+          - -c
+          - "set -euo pipefail; if [ -d /root/.ssh ]; then ls -1 /root/.ssh; fi"
+      register: woodpecker_worker_ssh_names
+      changed_when: false
+
+    - name: Recheck worker SSH filenames after package install
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - audit-ssh-names
+        stdin: "{{ woodpecker_worker_ssh_names.stdout }}"
+      changed_when: false
+
     - name: Add worker firewall rules without reset
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
-          ufw status >/dev/null
-          ufw default deny incoming
-          ufw default deny outgoing
-          ufw allow from 10.92.0.0/16 to any port 22 proto tcp
-          ufw allow from 10.92.3.2 to any port 9100 proto tcp
-          ufw allow out to {{ woodpecker_nameserver }} port 53
-          ufw allow out to {{ woodpecker_nameserver_secondary }} port 53
-          ufw allow out to {{ woodpecker_ip }} port {{ woodpecker_grpc_port }} proto tcp
-          ufw allow out 443 proto tcp
-          iptables -C DOCKER-USER -p tcp --dport 3000 -j DROP || iptables -I DOCKER-USER -p tcp --dport 3000 -j DROP
-          iptables -C DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN || iptables -I DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN
-          ufw --force enable
-        '"
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes -o IdentitiesOnly=yes \
+          -o StrictHostKeyChecking=yes \
+          -o UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts \
+          -o GlobalKnownHostsFile=/dev/null \
+          root@{{ ci_worker_ip }} bash -s <<EOF
+        set -euo pipefail
+        ufw status >/dev/null
+        ufw default deny incoming
+        ufw default deny outgoing
+        ufw allow from 10.92.0.0/16 to any port 22 proto tcp
+        ufw allow from 10.92.3.2 to any port 9100 proto tcp
+        ufw allow out to {{ woodpecker_nameserver }} port 53
+        ufw allow out to {{ woodpecker_nameserver_secondary }} port 53
+        ufw allow out to {{ woodpecker_ip }} port {{ woodpecker_grpc_port }} proto tcp
+        ufw allow out 443 proto tcp
+        iptables -C DOCKER-USER -p tcp --dport 3000 -j DROP || iptables -I DOCKER-USER -p tcp --dport 3000 -j DROP
+        iptables -C DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN || iptables -I DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN
+        ufw --force enable
+        EOF
       args:
         executable: /bin/bash
       changed_when: true
@@ -102,9 +153,37 @@
     - name: Copy worker compose and keep the agent stopped without forge credentials
       ansible.builtin.shell: |
         set -euo pipefail
-        scp -i {{ homelab_root_key }} -o BatchMode=yes /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env root@{{ ci_worker_ip }}:/opt/woodpecker-agent/
-        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mkdir -p /opt/woodpecker-agent/config && mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose create && docker compose stop && running=\$(docker ps -q --filter name=woodpecker-agent) && test -z \"\$running\" && echo worker-held-stopped"
-        rm -f /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env
+        ssh_opts=(-i {{ homelab_root_key }} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts -o GlobalKnownHostsFile=/dev/null)
+        remote_tmp="$(ssh "${ssh_opts[@]}" root@{{ ci_worker_ip }} 'mktemp -d /tmp/inf-ci-001.XXXXXX')"
+        cleanup() {
+          ssh "${ssh_opts[@]}" root@{{ ci_worker_ip }} "rm -rf -- '$remote_tmp'"
+        }
+        trap cleanup EXIT
+        scp "${ssh_opts[@]}" {{ woodpecker_work_dir }}/woodpecker-agent-compose.yml {{ woodpecker_work_dir }}/woodpecker-agent.env "root@{{ ci_worker_ip }}:$remote_tmp/"
+        ssh "${ssh_opts[@]}" root@{{ ci_worker_ip }} bash -s <<EOF
+        set -euo pipefail
+        mkdir -p /opt/woodpecker-agent/config
+        mv "$remote_tmp/woodpecker-agent-compose.yml" /opt/woodpecker-agent/docker-compose.yml
+        mv "$remote_tmp/woodpecker-agent.env" /opt/woodpecker-agent/.env
+        chmod 600 /opt/woodpecker-agent/.env
+        cd /opt/woodpecker-agent
+        docker compose pull
+        docker compose create
+        docker compose stop
+        systemctl restart docker
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+          docker info >/dev/null 2>&1 && break
+          sleep 1
+        done
+        docker info >/dev/null
+        running="\$(docker ps -q --filter name=woodpecker-agent)"
+        test -z "\$running"
+        status="\$(docker ps -a --filter name=woodpecker-agent --format '{{.Status}}')"
+        echo "worker-status=\$status"
+        echo "\$status" | grep -vq Restarting
+        echo "\$status" | grep -Eq 'Created|Exited'
+        echo worker-held-stopped
+        EOF
       args:
         executable: /bin/bash
       no_log: true
@@ -113,9 +192,23 @@
     - name: Start the worker agent
       ansible.builtin.shell: |
         set -euo pipefail
-        scp -i {{ homelab_root_key }} -o BatchMode=yes /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env root@{{ ci_worker_ip }}:/opt/woodpecker-agent/
-        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mkdir -p /opt/woodpecker-agent/config && mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose up -d"
-        rm -f /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env
+        ssh_opts=(-i {{ homelab_root_key }} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts -o GlobalKnownHostsFile=/dev/null)
+        remote_tmp="$(ssh "${ssh_opts[@]}" root@{{ ci_worker_ip }} 'mktemp -d /tmp/inf-ci-001.XXXXXX')"
+        cleanup() {
+          ssh "${ssh_opts[@]}" root@{{ ci_worker_ip }} "rm -rf -- '$remote_tmp'"
+        }
+        trap cleanup EXIT
+        scp "${ssh_opts[@]}" {{ woodpecker_work_dir }}/woodpecker-agent-compose.yml {{ woodpecker_work_dir }}/woodpecker-agent.env "root@{{ ci_worker_ip }}:$remote_tmp/"
+        ssh "${ssh_opts[@]}" root@{{ ci_worker_ip }} bash -s <<EOF
+        set -euo pipefail
+        mkdir -p /opt/woodpecker-agent/config
+        mv "$remote_tmp/woodpecker-agent-compose.yml" /opt/woodpecker-agent/docker-compose.yml
+        mv "$remote_tmp/woodpecker-agent.env" /opt/woodpecker-agent/.env
+        chmod 600 /opt/woodpecker-agent/.env
+        cd /opt/woodpecker-agent
+        docker compose pull
+        docker compose up -d
+        EOF
       args:
         executable: /bin/bash
       no_log: true
@@ -124,13 +217,18 @@
     - name: Confirm effective worker listeners after start
       ansible.builtin.shell: |
         set -euo pipefail
-        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
-          ss -lnt | grep -F \"127.0.0.1:3000\"
-          if ss -lnt | grep -E \"0.0.0.0:3000|:::3000|:9000|:8000|:5432\"; then
-            echo worker-wildcard-or-controller-port
-            exit 1
-          fi
-        '"
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes -o IdentitiesOnly=yes \
+          -o StrictHostKeyChecking=yes \
+          -o UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts \
+          -o GlobalKnownHostsFile=/dev/null \
+          root@{{ ci_worker_ip }} bash -s <<'EOF'
+        set -euo pipefail
+        ss -lnt | grep -F "127.0.0.1:3000"
+        if ss -lnt | grep -E "0.0.0.0:3000|:::3000|:9000|:8000|:5432"; then
+          echo worker-wildcard-or-controller-port
+          exit 1
+        fi
+        EOF
       args:
         executable: /bin/bash
       changed_when: false

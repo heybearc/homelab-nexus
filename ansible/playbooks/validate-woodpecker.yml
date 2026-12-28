@@ -36,6 +36,10 @@
         state: directory
         mode: "0700"
 
+    - name: Use the fixture directory as the owned work directory
+      ansible.builtin.set_fact:
+        woodpecker_work_dir: "{{ woodpecker_fixture_dir }}"
+
     - name: Guest identity self-test accepts owned guests and refuses conflicts
       ansible.builtin.command:
         argv:
@@ -99,10 +103,30 @@
         set -euo pipefail
         controller="{{ playbook_dir }}/tasks/configure-woodpecker-controller.yml"
         worker="{{ playbook_dir }}/tasks/configure-ci-worker.yml"
-        grep -q 'docker compose create && docker compose stop' "$controller"
-        grep -q 'docker compose create && docker compose stop' "$worker"
+        grep -q 'docker compose create' "$controller"
+        grep -q 'docker compose stop' "$controller"
+        grep -q 'systemctl restart docker' "$controller"
+        grep -q 'docker compose create' "$worker"
+        grep -q 'docker compose stop' "$worker"
+        grep -q 'systemctl restart docker' "$worker"
         grep -q 'controller-held-stopped' "$controller"
         grep -q 'worker-held-stopped' "$worker"
+        if grep -q 'rm -f /root/.ssh/id_rsa' "$worker"; then
+          echo 'worker play deletes root SSH keys'
+          exit 1
+        fi
+        if grep -q 'StrictHostKeyChecking=accept-new' "$worker"; then
+          echo 'worker play trusts SSH on first use'
+          exit 1
+        fi
+        if grep -q '/tmp/woodpecker-agent.env' "$worker"; then
+          echo 'worker play uses an unowned temp env path'
+          exit 1
+        fi
+        if grep -q '/tmp/woodpecker-server.env' "$controller"; then
+          echo 'controller play uses an unowned temp env path'
+          exit 1
+        fi
         python3 - "$controller" "$worker" <<'PY'
         import sys
         controller, worker = open(sys.argv[1]).read(), open(sys.argv[2]).read()
@@ -136,6 +160,9 @@
 
     - name: Include worker create path
       ansible.builtin.include_tasks: tasks/create-ci-worker-vm.yml
+
+    - name: Include guest bind path
+      ansible.builtin.include_tasks: tasks/bind-woodpecker-guests.yml
 
     - name: Include controller NetBox path
       ansible.builtin.include_tasks: tasks/netbox-register-container.yml

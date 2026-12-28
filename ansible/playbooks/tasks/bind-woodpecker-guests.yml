@@ -1,0 +1,309 @@
+- name: Bind fixture guests from trusted Proxmox evidence
+  when: woodpecker_validate | default(false) | bool
+  block:
+    - name: Guest bind self-test refuses mismatched IP, host keys, and job credentials
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - --self-test
+      register: woodpecker_bind_self_test
+      changed_when: false
+
+    - name: Guest bind self-test passed
+      ansible.builtin.assert:
+        that:
+          - woodpecker_bind_self_test.rc == 0
+          - "'guest-bind-self-test-ok' in woodpecker_bind_self_test.stdout"
+
+    - name: Fixture LXC bind accepts the planned controller
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - bind-lxc
+          - "{{ woodpecker_name }}"
+          - "{{ woodpecker_ip }}"
+          - "{{ woodpecker_cidr }}"
+        stdin: |
+          hostname: {{ woodpecker_name }}
+          net0: name=eth0,bridge={{ woodpecker_bridge }},ip={{ woodpecker_ip }}/{{ woodpecker_cidr }},gw={{ woodpecker_gateway }}
+      register: woodpecker_fixture_lxc_bind
+      changed_when: false
+
+    - name: Fixture QEMU bind accepts the planned worker
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - bind-qemu
+          - "{{ ci_worker_name }}"
+          - "{{ ci_worker_ip }}"
+          - "{{ ci_worker_cidr }}"
+        stdin: |
+          name: {{ ci_worker_name }}
+          ipconfig0: ip={{ ci_worker_ip }}/{{ ci_worker_cidr }},gw={{ ci_worker_gateway }}
+      register: woodpecker_fixture_qemu_bind
+      changed_when: false
+
+    - name: Mismatched worker IP is refused before remote writes
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - bind-qemu
+          - "{{ ci_worker_name }}"
+          - "{{ ci_worker_ip }}"
+          - "{{ ci_worker_cidr }}"
+        stdin: |
+          name: {{ ci_worker_name }}
+          ipconfig0: ip=10.92.3.99/24,gw={{ ci_worker_gateway }}
+      register: woodpecker_fixture_qemu_mismatch
+      changed_when: false
+      failed_when: false
+
+    - name: Unexpected worker SSH key is refused without reading material
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - audit-ssh-names
+        stdin: |
+          authorized_keys
+          id_ed25519
+      register: woodpecker_fixture_ssh_audit
+      changed_when: false
+      failed_when: false
+
+    - name: Bind and credential negative cases fail closed
+      ansible.builtin.assert:
+        that:
+          - (woodpecker_fixture_lxc_bind.stdout | from_json).state == 'bound'
+          - (woodpecker_fixture_qemu_bind.stdout | from_json).state == 'bound'
+          - woodpecker_fixture_qemu_mismatch.rc == 2
+          - woodpecker_fixture_ssh_audit.rc == 2
+          - "'id_ed25519' in (woodpecker_fixture_ssh_audit.stderr | default(''))"
+          - "'PRIVATE' not in (woodpecker_fixture_ssh_audit.stdout | default(''))"
+          - "'PRIVATE' not in (woodpecker_fixture_ssh_audit.stderr | default(''))"
+
+- name: Bind live guests from trusted Proxmox evidence before remote writes
+  when: not (woodpecker_validate | default(false) | bool)
+  block:
+    - name: Read controller Proxmox config
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - "{{ woodpecker_node }}"
+          - pct
+          - config
+          - "{{ woodpecker_ctid }}"
+      register: woodpecker_live_pct_config
+      changed_when: false
+
+    - name: Bind controller hostname and IP from pct config
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - bind-lxc
+          - "{{ woodpecker_name }}"
+          - "{{ woodpecker_ip }}"
+          - "{{ woodpecker_cidr }}"
+        stdin: "{{ woodpecker_live_pct_config.stdout }}"
+      changed_when: false
+
+    - name: Confirm controller hostname through pct exec
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - "{{ woodpecker_node }}"
+          - pct
+          - exec
+          - "{{ woodpecker_ctid }}"
+          - --
+          - hostname
+      register: woodpecker_live_ct_hostname
+      changed_when: false
+
+    - name: Controller hostname matches the planned guest
+      ansible.builtin.assert:
+        that:
+          - woodpecker_live_ct_hostname.stdout | trim == woodpecker_name
+        fail_msg: "CT{{ woodpecker_ctid }} hostname is not {{ woodpecker_name }}."
+
+    - name: List controller SSH filenames only
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - "{{ woodpecker_node }}"
+          - pct
+          - exec
+          - "{{ woodpecker_ctid }}"
+          - --
+          - bash
+          - -c
+          - "set -euo pipefail; if [ -d /root/.ssh ]; then ls -1 /root/.ssh; fi"
+      register: woodpecker_live_ct_ssh_names
+      changed_when: false
+
+    - name: Controller SSH files are expected and preserved
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - audit-ssh-names
+        stdin: "{{ woodpecker_live_ct_ssh_names.stdout }}"
+      changed_when: false
+
+    - name: Read worker Proxmox config
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - "{{ ci_worker_node }}"
+          - qm
+          - config
+          - "{{ ci_worker_vmid }}"
+      register: woodpecker_live_qm_config
+      changed_when: false
+
+    - name: Bind worker name and IP from qm config
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - bind-qemu
+          - "{{ ci_worker_name }}"
+          - "{{ ci_worker_ip }}"
+          - "{{ ci_worker_cidr }}"
+        stdin: "{{ woodpecker_live_qm_config.stdout }}"
+      changed_when: false
+
+    - name: Read worker addresses from the QEMU guest agent
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - "{{ ci_worker_node }}"
+          - qm
+          - guest
+          - cmd
+          - "{{ ci_worker_vmid }}"
+          - network-get-interfaces
+      register: woodpecker_live_qm_agent_net
+      changed_when: false
+
+    - name: Bind worker IP from guest agent evidence
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - bind-agent-network
+          - "{{ ci_worker_ip }}"
+        stdin: "{{ woodpecker_live_qm_agent_net.stdout }}"
+      changed_when: false
+
+    - name: Read worker SSH host public key through the guest agent
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - "{{ ci_worker_node }}"
+          - qm
+          - guest
+          - exec
+          - "{{ ci_worker_vmid }}"
+          - --
+          - cat
+          - /etc/ssh/ssh_host_ed25519_key.pub
+      register: woodpecker_live_qm_hostkey_exec
+      changed_when: false
+
+    - name: Decode the worker SSH host public key
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - guest-exec-stdout
+        stdin: "{{ woodpecker_live_qm_hostkey_exec.stdout }}"
+      register: woodpecker_live_qm_hostkey
+      changed_when: false
+
+    - name: Write owned worker known_hosts from Proxmox host-key evidence
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          python3 "{{ playbook_dir }}/files/woodpecker-guest-bind.py" host-key-line "{{ ci_worker_ip }}" \
+            > "{{ woodpecker_work_dir }}/ci-01.known_hosts"
+        stdin: "{{ woodpecker_live_qm_hostkey.stdout }}"
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Confirm worker hostname over pinned SSH
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -i
+          - "{{ homelab_root_key }}"
+          - -o
+          - BatchMode=yes
+          - -o
+          - IdentitiesOnly=yes
+          - -o
+          - StrictHostKeyChecking=yes
+          - -o
+          - "UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts"
+          - -o
+          - GlobalKnownHostsFile=/dev/null
+          - "root@{{ ci_worker_ip }}"
+          - hostname
+      register: woodpecker_live_vm_hostname
+      changed_when: false
+
+    - name: Worker hostname matches the planned guest
+      ansible.builtin.assert:
+        that:
+          - woodpecker_live_vm_hostname.stdout | trim == ci_worker_name
+        fail_msg: "SSH on {{ ci_worker_ip }} is not {{ ci_worker_name }}."
+
+    - name: List worker SSH filenames only
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -i
+          - "{{ homelab_root_key }}"
+          - -o
+          - BatchMode=yes
+          - -o
+          - IdentitiesOnly=yes
+          - -o
+          - StrictHostKeyChecking=yes
+          - -o
+          - "UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts"
+          - -o
+          - GlobalKnownHostsFile=/dev/null
+          - "root@{{ ci_worker_ip }}"
+          - bash
+          - -c
+          - "set -euo pipefail; if [ -d /root/.ssh ]; then ls -1 /root/.ssh; fi"
+      register: woodpecker_live_vm_ssh_names
+      changed_when: false
+
+    - name: Worker SSH files are expected and preserved
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - audit-ssh-names
+        stdin: "{{ woodpecker_live_vm_ssh_names.stdout }}"
+      changed_when: false

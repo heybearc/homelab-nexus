@@ -12,12 +12,13 @@
   when: not (woodpecker_validate | default(false) | bool)
   ansible.builtin.shell: |
     set -euo pipefail
-    ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
-      export DEBIAN_FRONTEND=noninteractive
-      apt-get update -qq
-      apt-get install -y -qq prometheus-node-exporter
-      systemctl enable --now prometheus-node-exporter
-    '"
+    ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} pct exec {{ woodpecker_ctid }} -- bash -s <<'EOF'
+    set -euo pipefail
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq prometheus-node-exporter
+    systemctl enable --now prometheus-node-exporter
+    EOF
   args:
     executable: /bin/bash
   changed_when: true
@@ -26,12 +27,17 @@
   when: not (woodpecker_validate | default(false) | bool)
   ansible.builtin.shell: |
     set -euo pipefail
-    ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
-      export DEBIAN_FRONTEND=noninteractive
-      apt-get update -qq
-      apt-get install -y -qq prometheus-node-exporter
-      systemctl enable --now prometheus-node-exporter
-    '"
+    ssh -i {{ homelab_root_key }} -o BatchMode=yes -o IdentitiesOnly=yes \
+      -o StrictHostKeyChecking=yes \
+      -o UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts \
+      -o GlobalKnownHostsFile=/dev/null \
+      root@{{ ci_worker_ip }} bash -s <<'EOF'
+    set -euo pipefail
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq prometheus-node-exporter
+    systemctl enable --now prometheus-node-exporter
+    EOF
   args:
     executable: /bin/bash
   changed_when: true

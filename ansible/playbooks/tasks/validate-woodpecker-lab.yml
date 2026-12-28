@@ -68,12 +68,13 @@
     echo "== listeners =="
     ss -lnt
     echo "== nat docker =="
-    if iptables -t nat -S DOCKER >/tmp/inf-ci-001-docker-nat.txt 2>/dev/null; then
-      cat /tmp/inf-ci-001-docker-nat.txt
-      rm -f /tmp/inf-ci-001-docker-nat.txt
-    elif nft list table ip nat >/tmp/inf-ci-001-docker-nat.txt 2>/dev/null; then
-      cat /tmp/inf-ci-001-docker-nat.txt
-      rm -f /tmp/inf-ci-001-docker-nat.txt
+    nat_tmp="$(mktemp /tmp/inf-ci-001-docker-nat.XXXXXX)"
+    cleanup() { rm -f -- "$nat_tmp"; }
+    trap cleanup EXIT
+    if iptables -t nat -S DOCKER >"$nat_tmp" 2>/dev/null; then
+      cat "$nat_tmp"
+    elif nft list table ip nat >"$nat_tmp" 2>/dev/null; then
+      cat "$nat_tmp"
     else
       echo "nat-table-unreadable"
     fi

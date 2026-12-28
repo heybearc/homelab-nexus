@@ -1,6 +1,7 @@
 ---
 - name: List Proxmox backup jobs
   ansible.builtin.shell: |
+    set -euo pipefail
     ssh -F {{ homelab_ssh_config }} prox "pvesh get /cluster/backup --output-format json" | python3 -c 'import sys; raw=sys.stdin.read(); print(raw[raw.find("["):])'
   register: woodpecker_backup_jobs
   changed_when: false
