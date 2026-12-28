@@ -93,6 +93,7 @@ if grep -q '%U %G %a' "$CREATE_WORKER"; then
   exit 1
 fi
 grep -q '/var/lib/vz/template/iso/inf-ci-001-ci-01-seed.iso' "$CREATE_WORKER"
+grep -q 'remote_tmp/homelab_root.pub' "$CREATE_WORKER"
 if grep -q 'qm cloudinit dump.*user' "$CREATE_WORKER"; then
   echo "worker-still-trusts-generated-cloudinit-dump"
   exit 1

@@ -229,8 +229,10 @@
           {{ woodpecker_work_dir }}/ci-01-user-data.yml \
           {{ woodpecker_work_dir }}/meta-data \
           {{ woodpecker_work_dir }}/network-config \
-          {{ homelab_root_pubkey }} \
           {{ ci_worker_node }}:"$remote_tmp/"
+        scp -F {{ homelab_ssh_config }} -o BatchMode=yes \
+          {{ homelab_root_pubkey }} \
+          {{ ci_worker_node }}:"$remote_tmp/homelab_root.pub"
       args:
         executable: /bin/bash
       register: ci_worker_bootstrap_stage

@@ -23,7 +23,7 @@ setup_mocks() {
   mkdir -p "$mock_root/bin" "$mock_root/guest-bin" "$mock_root/pve/lxc" "$mock_root/pve/qemu-server" \
     "$mock_root/vz/template/cache" "$mock_root/vz/template/iso" "$mock_root/vz/snippets" "$mock_root/guests"
   : >"$mock_root/writes.log"
-  printf '%s\n' "$INTENDED" >"$mock_root/homelab_root.pub"
+  printf '%s\n' "$INTENDED" >"$mock_root/id_rsa.pub"
   : >"$mock_root/ssh_config"
   local tool
   for tool in ssh scp pct qm pveam curl sha256sum install genisoimage isoinfo; do
@@ -45,8 +45,8 @@ run_fixture() {
   ansible-playbook "$PLAYBOOK" \
     -e "woodpecker_fixture_scope=$scope" \
     -e "homelab_ssh_config=$mock_root/ssh_config" \
-    -e "homelab_root_pubkey=$mock_root/homelab_root.pub" \
-    -e "homelab_root_key=$mock_root/homelab_root.pub"
+    -e "homelab_root_pubkey=$mock_root/id_rsa.pub" \
+    -e "homelab_root_key=$mock_root/id_rsa.pub"
 }
 
 seed_lxc() {
@@ -101,7 +101,7 @@ if grep -qF "$EXTRA" "$CREATE/guests/lxc-213/root/.ssh/authorized_keys"; then
   echo "create-imported-unexpected-key"
   exit 1
 fi
-python3 - "$CREATE/pve/qemu-server/214.conf" "$CREATE/homelab_root.pub" <<'PY'
+python3 - "$CREATE/pve/qemu-server/214.conf" "$CREATE/id_rsa.pub" <<'PY'
 import pathlib, sys
 from urllib.parse import unquote
 cfg = pathlib.Path(sys.argv[1]).read_text()
