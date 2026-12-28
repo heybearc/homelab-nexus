@@ -1,0 +1,1 @@
+inf-ci-001-smoke-fixture

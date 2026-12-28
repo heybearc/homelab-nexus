@@ -1,0 +1,30 @@
+# Deliberate failing smoke run. Cleanup must still execute.
+when:
+  event: [manual]
+
+services:
+  - name: db
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      POSTGRES_DB: smoke
+      POSTGRES_USER: smoke
+      POSTGRES_PASSWORD: smoke
+
+steps:
+  - name: create-marker
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      PGPASSWORD: smoke
+    commands:
+      - echo fail-marker > /woodpecker/smoke-fail-marker
+      - test -f /woodpecker/smoke-fail-marker
+      - psql -h db -U smoke -d smoke -v ON_ERROR_STOP=1 -c "select note from smoke_missing_table;"
+
+  - name: cleanup-after-failure
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    commands:
+      - rm -f /woodpecker/smoke-fail-marker
+      - test ! -f /woodpecker/smoke-fail-marker
+      - echo cleanup-after-failure-ok
+    when:
+      - status: [failure]

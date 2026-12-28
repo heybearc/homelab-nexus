@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: {{ woodpecker_postgres_image }}
+    image: {{ woodpecker_postgres_image_pinned }}
     container_name: woodpecker-postgres
     restart: unless-stopped
     environment:
@@ -18,7 +18,7 @@ services:
       - "5432"
 
   server:
-    image: {{ woodpecker_server_image }}
+    image: {{ woodpecker_server_image_pinned }}
     container_name: woodpecker-server
     restart: unless-stopped
     depends_on:
@@ -27,7 +27,7 @@ services:
     env_file:
       - /opt/woodpecker/.env
     ports:
-      - "{{ woodpecker_port }}:8000"
-      - "{{ woodpecker_grpc_port }}:9000"
+      - "{{ woodpecker_ip }}:{{ woodpecker_port }}:8000"
+      - "{{ woodpecker_ip }}:{{ woodpecker_grpc_port }}:9000"
     volumes:
       - /opt/woodpecker/data:/var/lib/woodpecker

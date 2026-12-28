@@ -247,13 +247,102 @@
         or woodpecker_public_wan_ip in woodpecker_public_dns.stdout
     fail_msg: "Public DNS for {{ woodpecker_domain }} already points somewhere other than the lab WAN."
 
+- name: Confirm controller VMID is absent from QEMU inventory
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ woodpecker_node }}"
+      - test
+      - "!"
+      - -f
+      - "/etc/pve/qemu-server/{{ woodpecker_ctid }}.conf"
+  changed_when: false
+  check_mode: false
+
+- name: Confirm worker VMID is absent from LXC inventory
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ ci_worker_node }}"
+      - test
+      - "!"
+      - -f
+      - "/etc/pve/lxc/{{ ci_worker_vmid }}.conf"
+  changed_when: false
+  check_mode: false
+
+- name: Read PBS storage headroom
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} prox "pvesm status --storage {{ woodpecker_backup_storage }}"
+  args:
+    executable: /bin/bash
+  register: woodpecker_pbs_status
+  changed_when: false
+  check_mode: false
+
+- name: Read one existing PBS job for retention
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} prox "pvesh get /cluster/backup --output-format json" \
+      | python3 {{ playbook_dir }}/files/parse-pbs-job.py
+  args:
+    executable: /bin/bash
+  register: woodpecker_pbs_jobs
+  changed_when: false
+  check_mode: false
+
+- name: Parse PBS capacity
+  ansible.builtin.set_fact:
+    woodpecker_pbs_line: "{{ woodpecker_pbs_status.stdout_lines | select('search', '^' ~ woodpecker_backup_storage) | first }}"
+    woodpecker_pbs_job_meta: "{{ woodpecker_pbs_jobs.stdout | from_json }}"
+
+- name: Quantify PBS headroom
+  ansible.builtin.set_fact:
+    woodpecker_pbs_avail_kib: "{{ woodpecker_pbs_line.split()[5] | int }}"
+    woodpecker_pbs_planned_kib: "{{ ((woodpecker_disk | int) + (ci_worker_disk | int)) * 1024 * 1024 }}"
+
+- name: PBS has headroom for the planned guests
+  ansible.builtin.assert:
+    that:
+      - woodpecker_pbs_avail_kib | int > woodpecker_pbs_planned_kib | int
+      - woodpecker_pbs_job_meta.prune['keep-daily'] | string == '7'
+      - woodpecker_pbs_job_meta.prune['keep-weekly'] | string == '4'
+      - woodpecker_pbs_job_meta.prune['keep-monthly'] | string == '3'
+      - woodpecker_pbs_job_meta.prune['keep-yearly'] | string == '1'
+      - woodpecker_backup_prune == 'keep-daily=7,keep-weekly=4,keep-monthly=3,keep-yearly=1'
+      - woodpecker_backup_lockwait | int == 720
+    fail_msg: "PBS headroom or retention does not match the lab backup policy."
+
+- name: Record PBS policy during validation
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/pbs-policy.json"
+    mode: "0600"
+    content: "{{ {'planned_kib': woodpecker_pbs_planned_kib, 'planned_gib': (woodpecker_disk | int) + (ci_worker_disk | int), 'prune': woodpecker_backup_prune, 'lockwait': woodpecker_backup_lockwait, 'storage': woodpecker_backup_storage} | to_nice_json }}"
+  when: woodpecker_validate | default(false) | bool
+
+- name: Record live PBS headroom during validation
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/pbs-headroom.json"
+    mode: "0600"
+    content: "{{ {'line': woodpecker_pbs_line, 'avail_kib': woodpecker_pbs_avail_kib, 'planned_kib': woodpecker_pbs_planned_kib, 'existing_job': woodpecker_pbs_job_meta} | to_nice_json }}"
+  when: woodpecker_validate | default(false) | bool
+
 - name: Preflight summary
   ansible.builtin.debug:
     msg:
       - "VMIDs {{ woodpecker_ctid }} and {{ ci_worker_vmid }} accepted"
+      - "Controller inventory type {{ woodpecker_guest_type }}; worker inventory type {{ ci_worker_guest_type }}"
       - "IPs {{ woodpecker_ip }} and {{ ci_worker_ip }} accepted"
       - "Technitium UI records: {{ woodpecker_dns_ui_records | length }}"
       - "NPM UI proxies: {{ woodpecker_npm_existing | length }}"
       - "Public DNS: {{ woodpecker_public_dns.stdout | default('') | trim | default('empty', true) }}"
       - "Ubuntu LXC template present on {{ woodpecker_node }}"
       - "Worker cloud image pin {{ ci_worker_cloudimg_file }} sha256 {{ ci_worker_cloudimg_sha256 }}"
+      - "PBS {{ woodpecker_pbs_line }}"
+      - "PBS jobs {{ woodpecker_pbs_job_meta.job_count }} prune {{ woodpecker_pbs_job_meta.prune }} lockwait {{ woodpecker_pbs_job_meta.lockwait }}"
+

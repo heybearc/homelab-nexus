@@ -1,0 +1,40 @@
+---
+- name: Load mock inventory for rollback validation
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/mock-inventory.json"
+    mode: "0600"
+    content: "{{ {'guests': [{'id': woodpecker_ctid, 'name': woodpecker_name, 'type': woodpecker_guest_type}, {'id': ci_worker_vmid, 'name': ci_worker_name, 'type': ci_worker_guest_type}], 'protected': [115, 211, 212]} | to_nice_json }}"
+  when: woodpecker_validate | default(false) | bool
+
+- name: Plan rollback against the mock inventory
+  ansible.builtin.shell: |
+    set -euo pipefail
+    python3 - "{{ woodpecker_fixture_dir }}/mock-inventory.json" "{{ woodpecker_fixture_dir }}/rollback-plan.json" <<'PY'
+    import json, sys
+    inv = json.load(open(sys.argv[1]))
+    ids = [g['id'] for g in inv['guests']]
+    if set(ids) & set(inv['protected']):
+        raise SystemExit('rollback plan touches a protected guest')
+    if ids != [213, 214]:
+        raise SystemExit(f'unexpected rollback ids {ids}')
+    plan = {
+        'destroy': [
+            {'id': 213, 'type': 'lxc', 'command': 'pct stop 213 && pct destroy 213'},
+            {'id': 214, 'type': 'qemu', 'command': 'qm stop 214 && qm destroy 214'},
+        ],
+        'netbox_remove': ['woodpecker-01', 'ci-01'],
+        'dns_npm': 'leave untouched unless previously published',
+        'idempotent': True,
+    }
+    json.dump(plan, open(sys.argv[2], 'w'), indent=2)
+    print('rollback-plan-ok')
+    PY
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when: woodpecker_validate | default(false) | bool
+
+- name: Refuse live rollback unless provisioned guests exist
+  ansible.builtin.fail:
+    msg: "Live rollback is a separate approved operation."
+  when: not (woodpecker_validate | default(false) | bool)

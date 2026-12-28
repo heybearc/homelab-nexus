@@ -1,0 +1,107 @@
+---
+# Non-mutating INF-CI-001 validation. Exercises includes, templates, inventory,
+# idempotence, and rollback against fixtures. Never sets provision flags.
+#
+#   ansible-playbook playbooks/validate-woodpecker.yml
+
+- name: Validate Woodpecker CI lab without applying
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../group_vars/woodpecker_deploy.yml
+    - ../group_vars/woodpecker_validate.yml
+  tasks:
+    - name: Refuse apply flags during validation
+      ansible.builtin.assert:
+        that:
+          - woodpecker_validate | bool
+          - not (woodpecker_provision | bool)
+          - not (woodpecker_publish_edge | bool)
+          - not (woodpecker_github_oauth | bool)
+          - not (woodpecker_enroll_monitoring | bool)
+        fail_msg: "Validation cannot run with provision, publish, OAuth, or monitoring flags."
+
+    - name: Require read-only lab credentials
+      ansible.builtin.assert:
+        that:
+          - netbox_token | length > 0
+          - npm_password | length > 0
+          - technitium_api_token | length > 8
+
+    - name: Create the fixture directory
+      ansible.builtin.file:
+        path: "{{ woodpecker_fixture_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Preflight capacity, IPAM, VMID, DNS, proxy, and PBS
+      ansible.builtin.include_tasks: tasks/woodpecker-preflight.yml
+
+    - name: Check pinned images and Docker port restrictions on the lab Docker host
+      ansible.builtin.include_tasks: tasks/validate-woodpecker-lab.yml
+
+    - name: Include controller create path
+      ansible.builtin.include_tasks: tasks/create-woodpecker-lxc.yml
+
+    - name: Include worker create path
+      ansible.builtin.include_tasks: tasks/create-ci-worker-vm.yml
+
+    - name: Include controller NetBox path
+      ansible.builtin.include_tasks: tasks/netbox-register-container.yml
+      vars:
+        nb_container_name: "{{ woodpecker_name }}"
+        nb_ctid: "{{ woodpecker_ctid }}"
+        nb_ip: "{{ woodpecker_ip }}"
+        nb_function: "{{ woodpecker_function }}"
+        nb_cores: "{{ woodpecker_cores }}"
+        nb_memory: "{{ woodpecker_memory }}"
+        nb_disk: "{{ woodpecker_disk }}"
+        nb_dns_name: "{{ woodpecker_name }}.cloudigan.net"
+
+    - name: Include worker NetBox path
+      ansible.builtin.include_tasks: tasks/netbox-register-container.yml
+      vars:
+        nb_container_name: "{{ ci_worker_name }}"
+        nb_ctid: "{{ ci_worker_vmid }}"
+        nb_ip: "{{ ci_worker_ip }}"
+        nb_function: "{{ ci_worker_function }}"
+        nb_cores: "{{ ci_worker_cores }}"
+        nb_memory: "{{ ci_worker_memory }}"
+        nb_disk: "{{ ci_worker_disk }}"
+        nb_dns_name: "{{ ci_worker_name }}.cloudigan.net"
+
+    - name: Include secrets path
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-secrets.yml
+
+    - name: Include controller configure path
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-controller.yml
+
+    - name: Include worker configure path
+      ansible.builtin.include_tasks: tasks/configure-ci-worker.yml
+
+    - name: Include backup path
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-backup.yml
+
+    - name: Include DNS path
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-dns.yml
+
+    - name: Include NPM path
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-npm.yml
+
+    - name: Include monitoring path
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-monitoring.yml
+
+    - name: Include rollback path against mock inventory
+      ansible.builtin.include_tasks: tasks/rollback-woodpecker.yml
+
+    - name: Record validation stamp
+      ansible.builtin.copy:
+        dest: "{{ woodpecker_fixture_dir }}/validate-stamp.txt"
+        mode: "0600"
+        content: |
+          validate=true
+          provision=false
+          controller={{ woodpecker_guest_type }}:{{ woodpecker_ctid }}
+          worker={{ ci_worker_guest_type }}:{{ ci_worker_vmid }}
+          fixture={{ woodpecker_fixture_dir }}

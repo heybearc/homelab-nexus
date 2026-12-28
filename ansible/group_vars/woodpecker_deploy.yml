@@ -1,7 +1,7 @@
 ---
 # Woodpecker CI lab (INF-CI-001). Standalone guests, not blue-green.
 # Apply stays off until review: woodpecker_provision false, woodpecker_publish_edge false,
-# woodpecker_github_oauth false.
+# woodpecker_github_oauth false. Validation uses woodpecker_validate true and never sets provision.
 #
 # Controller: LXC woodpecker-01 CT213 10.92.3.88 prox2 truenas-zvol
 # Worker:     VM  ci-01         VM214 10.92.3.89 prox3 truenas-proxmox
@@ -12,9 +12,12 @@ woodpecker_provision: false
 woodpecker_publish_edge: false
 woodpecker_github_oauth: false
 woodpecker_enroll_monitoring: false
+woodpecker_validate: false
+woodpecker_fixture_dir: /tmp/inf-ci-001-validate
 
 woodpecker_name: woodpecker-01
 woodpecker_ctid: 213
+woodpecker_guest_type: lxc
 woodpecker_function: utility
 woodpecker_ip: "10.92.3.88"
 woodpecker_cidr: 24
@@ -32,6 +35,7 @@ woodpecker_template_file: "ubuntu-26.04-standard_26.04-1_amd64.tar.zst"
 
 ci_worker_name: ci-01
 ci_worker_vmid: 214
+ci_worker_guest_type: qemu
 ci_worker_function: dev
 ci_worker_ip: "10.92.3.89"
 ci_worker_cidr: 24
@@ -55,10 +59,25 @@ woodpecker_public_wan_ip: "174.104.207.3"
 woodpecker_admin: heybearc
 woodpecker_open: "false"
 
+# Current stable pins verified 2026-12-28. Digests are index digests.
 woodpecker_server_image: "woodpeckerci/woodpecker-server:v3.21.0"
+woodpecker_server_digest: "sha256:54000bd06b022dcac0b8fd987072c43766ed10b7643cf25ad9ff70af51196f08"
 woodpecker_agent_image: "woodpeckerci/woodpecker-agent:v3.21.0"
+woodpecker_agent_digest: "sha256:9cf65859a977c20b44f27d4a1d69a5d1fcb2dfae21d2f6a08711f2b3cfac4e72"
 woodpecker_postgres_image: "postgres:17.12-bookworm"
-woodpecker_plugin_git_image: "woodpeckerci/plugin-git:v2.12.1"
+woodpecker_postgres_digest: "sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8"
+woodpecker_plugin_git_image: "woodpeckerci/plugin-git:2.12.1"
+woodpecker_plugin_git_digest: "sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205"
+woodpecker_mailpit_image: "axllent/mailpit:v1.35.1"
+woodpecker_mailpit_digest: "sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721"
+woodpecker_playwright_image: "mcr.microsoft.com/playwright:v1.66.1-resolute-amd64"
+woodpecker_playwright_digest: "sha256:344d40c9d1fbbe2d17ca69c7fa63e679718d2736f5c566fa9707e34e9a2e1c1e"
+woodpecker_python_image: "python:3.13-alpine"
+woodpecker_python_digest: "sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e"
+
+woodpecker_server_image_pinned: "{{ woodpecker_server_image }}@{{ woodpecker_server_digest }}"
+woodpecker_agent_image_pinned: "{{ woodpecker_agent_image }}@{{ woodpecker_agent_digest }}"
+woodpecker_postgres_image_pinned: "{{ woodpecker_postgres_image }}@{{ woodpecker_postgres_digest }}"
 
 woodpecker_nameserver: "10.92.3.10"
 woodpecker_nameserver_secondary: "10.92.3.11"
@@ -66,10 +85,17 @@ woodpecker_searchdomain: cloudigan.net
 
 woodpecker_backup_storage: pbs
 woodpecker_backup_schedule: daily
+woodpecker_backup_lockwait: 720
+woodpecker_backup_prune: "keep-daily=7,keep-weekly=4,keep-monthly=3,keep-yearly=1"
 woodpecker_secrets_file: "{{ playbook_dir }}/../secrets/woodpecker.env"
 
 woodpecker_ubuntu_release: "26.04"
 woodpecker_node_version: "26.15.1"
+
+# Dummy values used only when woodpecker_validate is true. Not lab secrets.
+woodpecker_validate_agent_secret: "validate-agent-secret-not-for-lab"
+woodpecker_validate_grpc_secret: "validate-grpc-secret-not-for-lab"
+woodpecker_validate_postgres_password: "validate-db-not-for-lab"
 
 technitium_url: "{{ lookup('env', 'TECHNITIUM_URL') | default('http://10.92.3.10:5380', true) }}"
 technitium_api_token: "{{ lookup('env', 'TECHNITIUM_API_TOKEN') | default('', true) }}"

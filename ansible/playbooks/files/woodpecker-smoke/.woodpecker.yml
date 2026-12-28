@@ -1,50 +1,137 @@
 # Synthetic smoke pipeline for INF-CI-001.
-# Pin every image by digest after the first approved pull. Do not add deploy keys.
+# Images are pinned by digest. Do not add deploy keys.
 # This file is not wired to any fleet app repo.
 
 when:
   event: [manual, push]
 
-steps:
-  - name: clone-proof
-    image: woodpeckerci/plugin-git:v2.12.1
-    settings:
-      partial: false
-
-  - name: disposable-db
-    image: postgres:17.12-bookworm
+services:
+  - name: db
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     environment:
       POSTGRES_DB: smoke
       POSTGRES_USER: smoke
       POSTGRES_PASSWORD: smoke
-    commands:
-      - pg_isready -U smoke -d smoke
-      - psql -U smoke -d smoke -c 'create table smoke_run(id int primary key, note text);'
-      - psql -U smoke -d smoke -c "insert into smoke_run values (1, 'ok');"
-      - psql -U smoke -d smoke -c 'select note from smoke_run;'
+  - name: mail
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
 
-  - name: mail-sink
-    image: axllent/mailpit:v1.21.8
-    commands:
-      - wget -qO- http://127.0.0.1:8025/api/v1/info || true
+steps:
+  - name: clone-proof
+    image: woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+    settings:
+      partial: false
 
-  - name: browser
-    image: mcr.microsoft.com/playwright:v1.55.0-noble
+  - name: sha-check
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     commands:
-      - node -e "console.log('playwright-image-present')"
+      - sha256sum -c ansible/playbooks/files/woodpecker-smoke/smoke-fixture.sha256
+
+  - name: wait-db
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      PGPASSWORD: smoke
+    commands:
+      - |
+        i=0
+        until psql -h db -U smoke -d smoke -tA -c "select 1;" >/dev/null; do
+          i=$((i+1))
+          if [ "$i" -ge 30 ]; then
+            echo "database not ready after 30s"
+            exit 1
+          fi
+          sleep 1
+        done
+
+  - name: sql-assert
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      PGPASSWORD: smoke
+    commands:
+      - psql -h db -U smoke -d smoke -v ON_ERROR_STOP=1 -c "create table smoke_run(id int primary key, note text);"
+      - psql -h db -U smoke -d smoke -v ON_ERROR_STOP=1 -c "insert into smoke_run values (1, 'ok');"
+      - test "$(psql -h db -U smoke -d smoke -tA -c "select note from smoke_run where id=1;")" = "ok"
+
+  - name: wait-mail
+    image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+    commands:
+      - |
+        python - <<'PY'
+        import socket, time
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            try:
+                with socket.create_connection(("mail", 8025), 1):
+                    raise SystemExit(0)
+            except OSError:
+                time.sleep(1)
+        raise SystemExit("mail sink not ready after 30s")
+        PY
+
+  - name: mail-assert
+    image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+    commands:
+      - |
+        python - <<'PY'
+        import json, smtplib, urllib.request
+        from email.message import EmailMessage
+        msg = EmailMessage()
+        msg["From"] = "smoke@ci.local"
+        msg["To"] = "assert@ci.local"
+        msg["Subject"] = "inf-ci-001-smoke"
+        msg.set_content("synthetic-mail-ok")
+        with smtplib.SMTP("mail", 1025, timeout=10) as smtp:
+            smtp.send_message(msg)
+        with urllib.request.urlopen("http://mail:8025/api/v1/messages", timeout=10) as resp:
+            data = json.load(resp)
+        messages = data.get("messages") or []
+        match = [m for m in messages if m.get("Subject") == "inf-ci-001-smoke"]
+        if not match:
+            raise SystemExit("synthetic email was not captured")
+        snippet = match[0].get("Snippet") or ""
+        if "synthetic-mail-ok" not in snippet:
+            raise SystemExit("captured email body mismatch")
+        print("mail-assert-ok")
+        PY
+
+  - name: browser-assert
+    image: mcr.microsoft.com/playwright:v1.66.1-resolute-amd64@sha256:344d40c9d1fbbe2d17ca69c7fa63e679718d2736f5c566fa9707e34e9a2e1c1e
+    commands:
+      - mkdir -p /tmp/pw
+      - cd /tmp/pw && npm init -y
+      - cd /tmp/pw && npm install --no-fund --no-audit playwright@1.66.1
+      - |
+        cd /tmp/pw && node - <<'JS'
+        const { chromium } = require('playwright');
+        (async () => {
+          const browser = await chromium.launch();
+          const page = await browser.newPage();
+          await page.goto('http://mail:8025', { waitUntil: 'domcontentloaded', timeout: 30000 });
+          await page.getByText('inf-ci-001-smoke').first().waitFor({ timeout: 15000 });
+          await browser.close();
+          console.log('browser-assert-ok');
+        })().catch((err) => {
+          console.error(err);
+          process.exit(1);
+        });
+        JS
 
   - name: sanitized-artifact
-    image: alpine:3.22.1
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     commands:
       - mkdir -p /woodpecker/src/artifacts
-      - echo "smoke-ok" > /woodpecker/src/artifacts/result.txt
-      - grep -v -E 'SECRET|TOKEN|PASSWORD|BEGIN ' /woodpecker/src/artifacts/result.txt
-    volumes:
-      - artifacts:/woodpecker/src/artifacts
+      - printf 'smoke-ok\n' > /woodpecker/src/artifacts/result.txt
+      - |
+        if grep -E 'SECRET|TOKEN|PASSWORD|BEGIN ' /woodpecker/src/artifacts/result.txt; then
+          echo "artifact contains a secret marker"
+          exit 1
+        fi
+      - grep -qx 'smoke-ok' /woodpecker/src/artifacts/result.txt
 
-  - name: failure-cleanup
-    image: alpine:3.22.1
+  - name: cleanup-success
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     commands:
-      - echo "cleanup-marker" > /tmp/woodpecker-smoke-cleanup
+      - echo cleanup-marker > /tmp/woodpecker-smoke-cleanup
       - rm -f /tmp/woodpecker-smoke-cleanup
       - test ! -f /tmp/woodpecker-smoke-cleanup
+    when:
+      - status: [success, failure]

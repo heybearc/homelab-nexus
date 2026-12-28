@@ -50,8 +50,11 @@ TLS: NPM Let's Encrypt on the existing edge.
 cd ansible
 # source the original lab .env; do not copy secrets into this clone
 ansible-playbook playbooks/check-woodpecker.yml
+ansible-playbook playbooks/validate-woodpecker.yml
 ansible-playbook playbooks/deploy-woodpecker.yml --check --diff
 ```
+
+`validate-woodpecker.yml` is non-mutating. It exercises includes, dummy secret rendering, VM vs CT inventory, PBS headroom, pinned image digests, Docker port plans, idempotent fixtures, and mock rollback. It never sets `woodpecker_provision`.
 
 Apply flags, all default false:
 
@@ -62,7 +65,7 @@ Apply flags, all default false:
 
 ## Backups, restore, patching, monitoring, rollback
 
-- PBS daily snapshot jobs for CT213 and VM214 after provision.
+- PBS daily snapshot jobs for CT213 and VM214 after provision. Retention `keep-daily=7,keep-weekly=4,keep-monthly=3,keep-yearly=1`, lockwait 720. Planned guest disks are 96 GiB.
 - Restore: PBS restore to the same VMID, then `docker compose up -d` in `/opt/woodpecker` and `/opt/woodpecker-agent`.
 - Patching: Tuesday business ring after enrollment. Ubuntu `apt-get update && apt-get upgrade`. Image bumps stay pinned.
 - Monitoring: node_exporter on both guests; Uptime Kuma watches `https://ci.cloudigan.net` only.
@@ -71,7 +74,7 @@ Apply flags, all default false:
 
 ## Smoke pipeline
 
-`ansible/playbooks/files/woodpecker-smoke/.woodpecker.yml` is a synthetic pipeline: disposable Postgres, mail sink, Playwright image, sanitized artifact, failure/cleanup proof. Image digests get pinned after the first approved pull. It is not attached to DevAscent or any other app.
+`ansible/playbooks/files/woodpecker-smoke/.woodpecker.yml` is a synthetic pipeline: digest-pinned Postgres and Mailpit services, bounded SQL readiness, captured synthetic email, Playwright browser assertion, SHA check, sanitized artifact, and cleanup. `.woodpecker-fail.yml` is the deliberate failing run. Lab fixture runner: `scripts/ops/run-woodpecker-smoke-fixture.sh`. It is not attached to DevAscent or any other app. Image digests are pinned in `ansible/group_vars/woodpecker_deploy.yml`.
 
 ## Advisory DevAscent
 

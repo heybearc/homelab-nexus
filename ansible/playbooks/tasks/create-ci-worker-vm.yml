@@ -1,4 +1,12 @@
 ---
+- name: Resolve worker inventory as QEMU
+  ansible.builtin.assert:
+    that:
+      - ci_worker_guest_type == 'qemu'
+      - ci_worker_storage == 'truenas-proxmox'
+      - ci_worker_cloudimg_file == 'ubuntu-26.04-server-cloudimg-amd64.img'
+    fail_msg: "Worker must stay an Ubuntu 26.04 QEMU VM on truenas-proxmox."
+
 - name: Check if the worker VM already exists
   ansible.builtin.command:
     argv:
@@ -12,83 +20,112 @@
   register: ci_worker_vm_exists
   failed_when: false
   changed_when: false
+  check_mode: false
 
-- name: Download and verify the Ubuntu 26.04 cloud image
+- name: Verify published cloud image SHA256 without writing lab storage
   ansible.builtin.shell: |
     set -euo pipefail
-    ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<'EOF'
-    set -euo pipefail
-    dest="/var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }}"
-    if [ ! -f "$dest" ]; then
-      curl -fsSL -o "$dest" "{{ ci_worker_cloudimg_url }}"
-    fi
-    echo "{{ ci_worker_cloudimg_sha256 }}  $dest" | sha256sum -c -
-    EOF
+    curl -fsSL https://cloud-images.ubuntu.com/releases/26.04/release/SHA256SUMS \
+      | awk -v f="{{ ci_worker_cloudimg_file }}" '$2 == "*"f || $2 == f {print $1}' \
+      | grep -qx "{{ ci_worker_cloudimg_sha256 }}"
   args:
     executable: /bin/bash
-  when: ci_worker_vm_exists.rc != 0
+  changed_when: false
+  check_mode: false
 
 - name: Render cloud-init user-data
   ansible.builtin.template:
     src: ../templates/ci-worker-cloud-init.yml.j2
-    dest: /tmp/ci-01-user-data.yml
+    dest: "{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/ci-01-user-data.yml"
     mode: "0600"
 
-- name: Create the isolated worker VM
-  ansible.builtin.shell: |
-    set -euo pipefail
-    scp -F {{ homelab_ssh_config }} /tmp/ci-01-user-data.yml {{ ci_worker_node }}:/tmp/ci-01-user-data.yml
-    ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<EOF
-    set -euo pipefail
-    qm create {{ ci_worker_vmid }} \\
-      --name {{ ci_worker_name }} \\
-      --ostype l26 \\
-      --cpu host \\
-      --cores {{ ci_worker_cores }} \\
-      --memory {{ ci_worker_memory }} \\
-      --scsihw virtio-scsi-single \\
-      --net0 virtio,bridge={{ ci_worker_bridge }} \\
-      --agent enabled=1 \\
-      --onboot 1 \\
-      --serial0 socket \\
-      --vga serial0 \\
-      --description '{{ ci_worker_name }} | isolated Woodpecker worker | {{ ci_worker_ip }}/{{ ci_worker_cidr }}'
-    qm importdisk {{ ci_worker_vmid }} /var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }} {{ ci_worker_storage }}
-    unused=\$(qm config {{ ci_worker_vmid }} | awk -F': ' '/^unused/{print \$2; exit}')
-    qm set {{ ci_worker_vmid }} --scsi0 "\${unused},iothread=1"
-    qm set {{ ci_worker_vmid }} --ide2 {{ ci_worker_storage }}:cloudinit
-    qm set {{ ci_worker_vmid }} --boot order=scsi0
-    qm set {{ ci_worker_vmid }} --ipconfig0 ip={{ ci_worker_ip }}/{{ ci_worker_cidr }},gw={{ ci_worker_gateway }}
-    qm set {{ ci_worker_vmid }} --nameserver {{ woodpecker_nameserver }}
-    qm set {{ ci_worker_vmid }} --searchdomain {{ woodpecker_searchdomain }}
-    qm set {{ ci_worker_vmid }} --ciuser root
-    qm set {{ ci_worker_vmid }} --sshkeys /root/.ssh/authorized_keys
-    qm set {{ ci_worker_vmid }} --cicustom user=local:snippets/ci-01-user-data.yml
-    mkdir -p /var/lib/vz/snippets
-    cp /tmp/ci-01-user-data.yml /var/lib/vz/snippets/ci-01-user-data.yml
-    qm resize {{ ci_worker_vmid }} scsi0 {{ ci_worker_disk }}G
-    qm start {{ ci_worker_vmid }}
-    EOF
-  args:
-    executable: /bin/bash
-  when: ci_worker_vm_exists.rc != 0
+- name: Validation records the worker create plan
+  when: woodpecker_validate | default(false) | bool
+  block:
+    - name: Worker VMID is free during validation
+      ansible.builtin.assert:
+        that:
+          - ci_worker_vm_exists.rc != 0
+        fail_msg: "VM{{ ci_worker_vmid }} already exists; validation will not reuse or change it."
+    - name: Write worker create fixture
+      ansible.builtin.copy:
+        dest: "{{ woodpecker_fixture_dir }}/worker-create.json"
+        mode: "0600"
+        content: "{{ {'type': 'qemu', 'vmid': ci_worker_vmid, 'name': ci_worker_name, 'node': ci_worker_node, 'ip': ci_worker_ip, 'storage': ci_worker_storage, 'image': ci_worker_cloudimg_file, 'sha256': ci_worker_cloudimg_sha256} | to_nice_json }}"
 
-- name: Wait for worker SSH
-  ansible.builtin.command:
-    argv:
-      - ssh
-      - -i
-      - "{{ homelab_root_key }}"
-      - -o
-      - BatchMode=yes
-      - -o
-      - ConnectTimeout=5
-      - -o
-      - StrictHostKeyChecking=accept-new
-      - "root@{{ ci_worker_ip }}"
-      - hostname
-  register: ci_worker_ssh_wait
-  until: ci_worker_ssh_wait.rc == 0
-  retries: 36
-  delay: 5
-  changed_when: false
+- name: Apply worker VM create
+  when: not (woodpecker_validate | default(false) | bool)
+  block:
+    - name: Download and verify the Ubuntu 26.04 cloud image
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<'EOF'
+        set -euo pipefail
+        dest="/var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }}"
+        if [ ! -f "$dest" ]; then
+          curl -fsSL -o "$dest" "{{ ci_worker_cloudimg_url }}"
+        fi
+        echo "{{ ci_worker_cloudimg_sha256 }}  $dest" | sha256sum -c -
+        EOF
+      args:
+        executable: /bin/bash
+      when: ci_worker_vm_exists.rc != 0
+
+    - name: Create the isolated worker VM
+      ansible.builtin.shell: |
+        set -euo pipefail
+        scp -F {{ homelab_ssh_config }} /tmp/ci-01-user-data.yml {{ ci_worker_node }}:/tmp/ci-01-user-data.yml
+        ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<EOF
+        set -euo pipefail
+        qm create {{ ci_worker_vmid }} \\
+          --name {{ ci_worker_name }} \\
+          --ostype l26 \\
+          --cpu host \\
+          --cores {{ ci_worker_cores }} \\
+          --memory {{ ci_worker_memory }} \\
+          --scsihw virtio-scsi-single \\
+          --net0 virtio,bridge={{ ci_worker_bridge }} \\
+          --agent enabled=1 \\
+          --onboot 1 \\
+          --serial0 socket \\
+          --vga serial0 \\
+          --description '{{ ci_worker_name }} | isolated Woodpecker worker | {{ ci_worker_ip }}/{{ ci_worker_cidr }}'
+        qm importdisk {{ ci_worker_vmid }} /var/lib/vz/template/iso/{{ ci_worker_cloudimg_file }} {{ ci_worker_storage }}
+        unused=\$(qm config {{ ci_worker_vmid }} | awk -F': ' '/^unused/{print \$2; exit}')
+        qm set {{ ci_worker_vmid }} --scsi0 "\${unused},iothread=1"
+        qm set {{ ci_worker_vmid }} --ide2 {{ ci_worker_storage }}:cloudinit
+        qm set {{ ci_worker_vmid }} --boot order=scsi0
+        qm set {{ ci_worker_vmid }} --ipconfig0 ip={{ ci_worker_ip }}/{{ ci_worker_cidr }},gw={{ ci_worker_gateway }}
+        qm set {{ ci_worker_vmid }} --nameserver {{ woodpecker_nameserver }}
+        qm set {{ ci_worker_vmid }} --searchdomain {{ woodpecker_searchdomain }}
+        qm set {{ ci_worker_vmid }} --ciuser root
+        qm set {{ ci_worker_vmid }} --sshkeys /root/.ssh/authorized_keys
+        qm set {{ ci_worker_vmid }} --cicustom user=local:snippets/ci-01-user-data.yml
+        mkdir -p /var/lib/vz/snippets
+        cp /tmp/ci-01-user-data.yml /var/lib/vz/snippets/ci-01-user-data.yml
+        qm resize {{ ci_worker_vmid }} scsi0 {{ ci_worker_disk }}G
+        qm start {{ ci_worker_vmid }}
+        EOF
+      args:
+        executable: /bin/bash
+      when: ci_worker_vm_exists.rc != 0
+
+    - name: Wait for worker SSH
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -i
+          - "{{ homelab_root_key }}"
+          - -o
+          - BatchMode=yes
+          - -o
+          - ConnectTimeout=5
+          - -o
+          - StrictHostKeyChecking=accept-new
+          - "root@{{ ci_worker_ip }}"
+          - hostname
+      register: ci_worker_ssh_wait
+      until: ci_worker_ssh_wait.rc == 0
+      retries: 36
+      delay: 5
+      changed_when: false

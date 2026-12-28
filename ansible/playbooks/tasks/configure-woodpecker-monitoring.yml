@@ -1,5 +1,15 @@
 ---
+- name: Validation records the held monitoring plan
+  when: woodpecker_validate | default(false) | bool
+  block:
+    - name: Write held monitoring fixture
+      ansible.builtin.copy:
+        dest: "{{ woodpecker_fixture_dir }}/monitoring-plan.json"
+        mode: "0600"
+        content: "{{ {'scrape': [woodpecker_ip ~ ':9100', ci_worker_ip ~ ':9100'], 'kuma': woodpecker_host, 'enroll': false} | to_nice_json }}"
+
 - name: Install node_exporter on the controller
+  when: not (woodpecker_validate | default(false) | bool)
   ansible.builtin.shell: |
     set -euo pipefail
     ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
@@ -13,6 +23,7 @@
   changed_when: true
 
 - name: Install node_exporter on the worker
+  when: not (woodpecker_validate | default(false) | bool)
   ansible.builtin.shell: |
     set -euo pipefail
     ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
@@ -26,6 +37,7 @@
   changed_when: true
 
 - name: Note Prometheus and Kuma enrollment still needs the monitoring play
+  when: not (woodpecker_validate | default(false) | bool)
   ansible.builtin.debug:
     msg:
       - "Scrape {{ woodpecker_ip }}:9100 and {{ ci_worker_ip }}:9100 from CT150 after review"

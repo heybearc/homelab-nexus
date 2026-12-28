@@ -4,6 +4,7 @@
     ssh -F {{ homelab_ssh_config }} prox "pvesh get /cluster/backup --output-format json" | python3 -c 'import sys; raw=sys.stdin.read(); print(raw[raw.find("["):])'
   register: woodpecker_backup_jobs
   changed_when: false
+  check_mode: false
 
 - name: Detect existing PBS jobs
   ansible.builtin.set_fact:
@@ -25,6 +26,13 @@
         | select('regex', '(^|,)' ~ (ci_worker_vmid | string) ~ '(,|$)')
         | list | length > 0
       }}
+
+- name: Record planned PBS jobs during validation
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/pbs-jobs.json"
+    mode: "0600"
+    content: "{{ {'controller': woodpecker_ctid, 'worker': ci_worker_vmid, 'storage': woodpecker_backup_storage, 'schedule': woodpecker_backup_schedule, 'prune': woodpecker_backup_prune, 'lockwait': woodpecker_backup_lockwait, 'controller_exists': woodpecker_backup_exists, 'worker_exists': ci_worker_backup_exists} | to_nice_json }}"
+  when: woodpecker_validate | default(false) | bool
 
 - name: Create the controller PBS job
   ansible.builtin.command:
@@ -48,7 +56,13 @@
       - zstd
       - --enabled
       - "1"
-  when: not woodpecker_backup_exists
+      - --lockwait
+      - "{{ woodpecker_backup_lockwait }}"
+      - --prune-backups
+      - "{{ woodpecker_backup_prune }}"
+  when:
+    - not (woodpecker_validate | default(false) | bool)
+    - not woodpecker_backup_exists
 
 - name: Create the worker PBS job
   ansible.builtin.command:
@@ -72,4 +86,10 @@
       - zstd
       - --enabled
       - "1"
-  when: not ci_worker_backup_exists
+      - --lockwait
+      - "{{ woodpecker_backup_lockwait }}"
+      - --prune-backups
+      - "{{ woodpecker_backup_prune }}"
+  when:
+    - not (woodpecker_validate | default(false) | bool)
+    - not ci_worker_backup_exists

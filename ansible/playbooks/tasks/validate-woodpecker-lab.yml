@@ -1,0 +1,106 @@
+---
+- name: Confirm current stable pins
+  ansible.builtin.assert:
+    that:
+      - woodpecker_ubuntu_release == '26.04'
+      - woodpecker_node_version == '26.15.1'
+      - woodpecker_template_file == 'ubuntu-26.04-standard_26.04-1_amd64.tar.zst'
+      - ci_worker_cloudimg_file == 'ubuntu-26.04-server-cloudimg-amd64.img'
+      - "'v3.21.0' in woodpecker_server_image"
+      - "'17.12-bookworm' in woodpecker_postgres_image"
+    fail_msg: "Woodpecker pins drifted from the current stable lab versions."
+
+- name: Inspect pinned images on prox3 without starting Woodpecker
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ ci_worker_node }}"
+      - docker
+      - buildx
+      - imagetools
+      - inspect
+      - "{{ item }}"
+  loop:
+    - "{{ woodpecker_server_image_pinned }}"
+    - "{{ woodpecker_agent_image_pinned }}"
+    - "{{ woodpecker_postgres_image_pinned }}"
+    - "{{ woodpecker_plugin_git_image }}@{{ woodpecker_plugin_git_digest }}"
+    - "{{ woodpecker_mailpit_image }}@{{ woodpecker_mailpit_digest }}"
+    - "{{ woodpecker_playwright_image }}@{{ woodpecker_playwright_digest }}"
+    - "{{ woodpecker_python_image }}@{{ woodpecker_python_digest }}"
+  register: woodpecker_image_check
+  changed_when: false
+  check_mode: false
+
+- name: Pinned digests resolved
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - item.item.split('@')[1] in item.stdout
+    fail_msg: "Pinned image did not resolve: {{ item.item }}"
+  loop: "{{ woodpecker_image_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Record image availability
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/images.txt"
+    mode: "0600"
+    content: |
+      {% for item in woodpecker_image_check.results %}
+      {{ item.item }}
+      {{ item.stdout_lines | select('search', 'Digest:') | first | default('digest-present') }}
+      {% endfor %}
+
+- name: Read effective Docker published ports on prox3 before any Woodpecker service start
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} 'bash -s' <<'EOF'
+    set -euo pipefail
+    echo "== docker ps ports =="
+    docker ps --format "{% raw %}{{.Names}} {{.Ports}}{% endraw %}"
+    echo "== listeners =="
+    ss -lnt
+    echo "== nat docker =="
+    if iptables -t nat -S DOCKER >/tmp/inf-ci-001-docker-nat.txt 2>/dev/null; then
+      cat /tmp/inf-ci-001-docker-nat.txt
+      rm -f /tmp/inf-ci-001-docker-nat.txt
+    elif nft list table ip nat >/tmp/inf-ci-001-docker-nat.txt 2>/dev/null; then
+      cat /tmp/inf-ci-001-docker-nat.txt
+      rm -f /tmp/inf-ci-001-docker-nat.txt
+    else
+      echo "nat-table-unreadable"
+    fi
+    echo "== wildcard publishes =="
+    if docker ps --format "{% raw %}{{.Ports}}{% endraw %}" | grep -E "0.0.0.0:|:::"; then
+      echo "wildcard-docker-publish-present"
+    else
+      echo "no-wildcard-docker-publish"
+    fi
+    EOF
+  args:
+    executable: /bin/bash
+  register: woodpecker_docker_ports
+  changed_when: false
+  check_mode: false
+
+- name: Record effective Docker network layer
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/docker-ports.txt"
+    mode: "0600"
+    content: "{{ woodpecker_docker_ports.stdout }}"
+
+- name: Confirm qa-01 was left untouched
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - prox2
+      - test
+      - -f
+      - /etc/pve/lxc/115.conf
+  changed_when: false
+  check_mode: false

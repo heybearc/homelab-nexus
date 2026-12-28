@@ -1,6 +1,6 @@
 services:
   agent:
-    image: {{ woodpecker_agent_image }}
+    image: {{ woodpecker_agent_image_pinned }}
     container_name: woodpecker-agent
     restart: unless-stopped
     env_file:
@@ -10,3 +10,5 @@ services:
       - /opt/woodpecker-agent/config:/etc/woodpecker
     extra_hosts:
       - "woodpecker-01:{{ woodpecker_ip }}"
+    ports:
+      - "127.0.0.1:3000:3000"

@@ -1,25 +1,4 @@
 ---
-- name: Update worker packages and install Docker
-  ansible.builtin.shell: |
-    set -euo pipefail
-    ssh -i {{ homelab_root_key }} -o BatchMode=yes -o StrictHostKeyChecking=accept-new root@{{ ci_worker_ip }} "bash -c '
-      export DEBIAN_FRONTEND=noninteractive
-      apt-get update -qq
-      apt-get upgrade -y -qq
-      apt-get install -y -qq ca-certificates curl qemu-guest-agent ufw
-      systemctl enable --now qemu-guest-agent
-      if ! command -v docker >/dev/null; then
-        curl -fsSL https://get.docker.com | sh
-        systemctl enable --now docker
-      fi
-      mkdir -p /opt/woodpecker-agent
-      # Worker must not hold deploy keys, kubeconfig, or app .env files.
-      rm -f /root/.ssh/id_rsa /root/.ssh/id_ed25519 /opt/*/.env 2>/dev/null || true
-    '"
-  args:
-    executable: /bin/bash
-  changed_when: true
-
 - name: Render agent compose and env
   ansible.builtin.template:
     src: "{{ item.src }}"
@@ -27,32 +6,96 @@
     mode: "0600"
   loop:
     - src: ../templates/woodpecker-agent-compose.yml.j2
-      dest: /tmp/woodpecker-agent-compose.yml
+      dest: "{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-agent-compose.yml"
     - src: ../templates/woodpecker-agent.env.j2
-      dest: /tmp/woodpecker-agent.env
+      dest: "{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-agent.env"
   no_log: true
 
-- name: Start the worker agent
+- name: Check worker published ports before any service start
   ansible.builtin.shell: |
     set -euo pipefail
-    scp -i {{ homelab_root_key }} -o BatchMode=yes /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env root@{{ ci_worker_ip }}:/opt/woodpecker-agent/
-    ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose up -d"
-    rm -f /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env
+    compose="{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-agent-compose.yml"
+    python3 - "$compose" <<'PY'
+    import sys
+    text = open(sys.argv[1]).read()
+    if '127.0.0.1:3000:3000' not in text:
+        raise SystemExit('agent health port must bind to loopback')
+    for banned in ('0.0.0.0', '9000:9000', '5432:5432', '8000:8000', '"3000:3000"', '- "3000:3000"'):
+        if banned in text:
+            raise SystemExit(f'worker compose publishes {banned}')
+    print('worker-port-bind-ok')
+    PY
   args:
     executable: /bin/bash
-  no_log: true
+  register: woodpecker_worker_ports
+  changed_when: false
 
-- name: Restrict worker ports
-  ansible.builtin.shell: |
-    set -euo pipefail
-    ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
-      ufw --force reset
+- name: Record intended worker firewall rules without resetting
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/worker-firewall.txt"
+    mode: "0600"
+    content: |
+      # additive only; never ufw --force reset
+      # worker may reach DNS, HTTPS image pulls, and controller gRPC only
       ufw default deny incoming
-      ufw default allow outgoing
+      ufw default deny outgoing
       ufw allow from 10.92.0.0/16 to any port 22 proto tcp
       ufw allow from 10.92.3.2 to any port 9100 proto tcp
+      ufw allow out to {{ woodpecker_nameserver }} port 53
+      ufw allow out to {{ woodpecker_nameserver_secondary }} port 53
+      ufw allow out to {{ woodpecker_ip }} port {{ woodpecker_grpc_port }} proto tcp
+      ufw allow out 443 proto tcp
       ufw --force enable
-    '"
-  args:
-    executable: /bin/bash
-  changed_when: true
+  when: woodpecker_validate | default(false) | bool
+
+- name: Apply worker install
+  when: not (woodpecker_validate | default(false) | bool)
+  block:
+    - name: Update worker packages and install Docker
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes -o StrictHostKeyChecking=accept-new root@{{ ci_worker_ip }} "bash -c '
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get upgrade -y -qq
+          apt-get install -y -qq ca-certificates curl qemu-guest-agent ufw
+          systemctl enable --now qemu-guest-agent
+          if ! command -v docker >/dev/null; then
+            curl -fsSL https://get.docker.com | sh
+            systemctl enable --now docker
+          fi
+          mkdir -p /opt/woodpecker-agent
+          rm -f /root/.ssh/id_rsa /root/.ssh/id_ed25519
+        '"
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Start the worker agent
+      ansible.builtin.shell: |
+        set -euo pipefail
+        scp -i {{ homelab_root_key }} -o BatchMode=yes /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env root@{{ ci_worker_ip }}:/opt/woodpecker-agent/
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose up -d"
+        rm -f /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env
+      args:
+        executable: /bin/bash
+      no_log: true
+
+    - name: Add worker firewall rules without reset
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
+          ufw status >/dev/null
+          ufw default deny incoming
+          ufw default deny outgoing
+          ufw allow from 10.92.0.0/16 to any port 22 proto tcp
+          ufw allow from 10.92.3.2 to any port 9100 proto tcp
+          ufw allow out to {{ woodpecker_nameserver }} port 53
+          ufw allow out to {{ woodpecker_nameserver_secondary }} port 53
+          ufw allow out to {{ woodpecker_ip }} port {{ woodpecker_grpc_port }} proto tcp
+          ufw allow out 443 proto tcp
+          ufw --force enable
+        '"
+      args:
+        executable: /bin/bash
+      changed_when: true

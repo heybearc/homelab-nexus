@@ -1,51 +1,63 @@
 ---
-- name: Point the UI name at NPM in Technitium
-  ansible.builtin.uri:
-    url: "{{ technitium_url }}/api/zones/records/add"
-    method: POST
-    body_format: form-urlencoded
-    body:
-      token: "{{ technitium_api_token }}"
-      domain: "{{ woodpecker_domain }}"
-      type: A
-      ipAddress: "{{ woodpecker_dns_target_ip }}"
-      ttl: 300
-      overwrite: "true"
-      ptr: "false"
-    return_content: true
-    status_code: [200]
-  no_log: true
+- name: Validation records the held DNS plan
+  when: woodpecker_validate | default(false) | bool
+  block:
+    - name: Write held DNS fixture
+      ansible.builtin.copy:
+        dest: "{{ woodpecker_fixture_dir }}/dns-plan.json"
+        mode: "0600"
+        content: "{{ {'ui': woodpecker_domain, 'ui_target': woodpecker_dns_target_ip, 'controller': woodpecker_name ~ '.' ~ woodpecker_searchdomain, 'controller_target': woodpecker_ip, 'worker': ci_worker_name ~ '.' ~ woodpecker_searchdomain, 'worker_target': ci_worker_ip, 'publish': false} | to_nice_json }}"
 
-- name: Keep controller hostname on the lab address
-  ansible.builtin.uri:
-    url: "{{ technitium_url }}/api/zones/records/add"
-    method: POST
-    body_format: form-urlencoded
-    body:
-      token: "{{ technitium_api_token }}"
-      domain: "{{ woodpecker_name }}.{{ woodpecker_searchdomain }}"
-      type: A
-      ipAddress: "{{ woodpecker_ip }}"
-      ttl: 300
-      overwrite: "true"
-      ptr: "false"
-    return_content: true
-    status_code: [200]
-  no_log: true
+- name: Publish Technitium records
+  when: not (woodpecker_validate | default(false) | bool)
+  block:
+    - name: Point the UI name at NPM in Technitium
+      ansible.builtin.uri:
+        url: "{{ technitium_url }}/api/zones/records/add"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          token: "{{ technitium_api_token }}"
+          domain: "{{ woodpecker_domain }}"
+          type: A
+          ipAddress: "{{ woodpecker_dns_target_ip }}"
+          ttl: 300
+          overwrite: "true"
+          ptr: "false"
+        return_content: true
+        status_code: [200]
+      no_log: true
 
-- name: Keep worker hostname on the lab address
-  ansible.builtin.uri:
-    url: "{{ technitium_url }}/api/zones/records/add"
-    method: POST
-    body_format: form-urlencoded
-    body:
-      token: "{{ technitium_api_token }}"
-      domain: "{{ ci_worker_name }}.{{ woodpecker_searchdomain }}"
-      type: A
-      ipAddress: "{{ ci_worker_ip }}"
-      ttl: 300
-      overwrite: "true"
-      ptr: "false"
-    return_content: true
-    status_code: [200]
-  no_log: true
+    - name: Keep controller hostname on the lab address
+      ansible.builtin.uri:
+        url: "{{ technitium_url }}/api/zones/records/add"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          token: "{{ technitium_api_token }}"
+          domain: "{{ woodpecker_name }}.{{ woodpecker_searchdomain }}"
+          type: A
+          ipAddress: "{{ woodpecker_ip }}"
+          ttl: 300
+          overwrite: "true"
+          ptr: "false"
+        return_content: true
+        status_code: [200]
+      no_log: true
+
+    - name: Keep worker hostname on the lab address
+      ansible.builtin.uri:
+        url: "{{ technitium_url }}/api/zones/records/add"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          token: "{{ technitium_api_token }}"
+          domain: "{{ ci_worker_name }}.{{ woodpecker_searchdomain }}"
+          type: A
+          ipAddress: "{{ ci_worker_ip }}"
+          ttl: 300
+          overwrite: "true"
+          ptr: "false"
+        return_content: true
+        status_code: [200]
+      no_log: true

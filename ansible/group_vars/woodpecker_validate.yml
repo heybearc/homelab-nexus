@@ -1,0 +1,8 @@
+---
+# Loaded after woodpecker_deploy.yml so validation can exercise held includes.
+# Never set provision, publish, OAuth, or monitoring flags here.
+woodpecker_validate: true
+woodpecker_provision: false
+woodpecker_publish_edge: false
+woodpecker_github_oauth: false
+woodpecker_enroll_monitoring: false
