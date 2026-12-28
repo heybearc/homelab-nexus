@@ -1,27 +1,28 @@
 ---
-date: 2026-12-27
+date: 2026-12-28
 purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ---
 
 ## Today
 
 ### Focus
-- Outstanding updates inventoried. Apply only when asked.
+- Remaining updates when asked: Windows CU, TrueNAS 25.10.10, third-party apps, Quote Builder CT200 OS hop.
 
 ### Discoveries / Notes
-- 2026-12-26 live inventory: Quote Builder LIVE CT200 is still Ubuntu 22.04 and Node 22.24.0. Most other running Linux guests are Debian 13 or Ubuntu 26.04.
-- Shared Postgres stays 17.12. No DB major upgrade is required. n8n 2.49.7 can stay on PostgreSQL 17.
-- Security backlog includes Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Uptime Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, TrueNAS 25.10.10 downloaded, and the December Windows CU.
-- prox1 `patch-cadence.sh` fails syntax check at the DevAscent promote line. Monday check cannot run until repaired.
-- prox1 `hdd-pool` is ONLINE as of 2026-12-26. `ZAD8KXQN` resilvered 2026-12-19.
+- 2026-12-27 Linux guests and prox1/2/3 were patched. Hosts are PVE 9.3.1 on kernel 7.0.14-36-pve. Windows VMs were skipped.
+- Quote Builder LIVE is GREEN CT201 on Ubuntu 26.04. STANDBY BLUE CT200 is still Ubuntu 22.04 and Node 22.24.0.
+- Postgres primary is CT131 with VIP 10.92.3.23. CT151 is streaming on replica_151. prox1 10.92.3.201 is pg_receivewal.
+- NPM OpenResty is nginx plus LuaJIT. The OpenResty apt repo was paused for the Debian upgrade, then restored.
+- Zammad app already uses shared Postgres. Leftover local zammad-zammad-postgresql-1 is unused. Chatwoot stays on local pgvector Postgres unless a planned window moves it.
+- Host reboots needed guest recovery: Chatwoot Docker, Technitium, AdGuard, Zammad Docker, CT133 eth0, CT151 systemd, and several blue-green apps.
 
 ### Decisions to Promote
 - 
 
 ### Blockers / Risks
-- Do not apply the outstanding-update list until asked.
-- Do not restart Postgres primary CT151 outside the Monday procedure.
-- justin-win11 pending Windows update search timed out on 2026-12-26. 
+- Do not restart Postgres primary CT131 outside the Monday procedure.
+- Do not apply remaining Windows, TrueNAS, or third-party updates until asked.
+- prox1 patch-cadence.sh still fails syntax check at the DevAscent promote line.
 
 ### Links / Commands
 - 
