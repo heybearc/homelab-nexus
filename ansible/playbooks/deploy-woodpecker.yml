@@ -136,8 +136,8 @@
         set -euo pipefail
         test -z "$(docker ps -q --filter name=woodpecker-server)"
         test -z "$(docker ps -q --filter name=woodpecker-postgres)"
-        server_status="$(docker ps -a --filter name=woodpecker-server --format '{{.Status}}')"
-        postgres_status="$(docker ps -a --filter name=woodpecker-postgres --format '{{.Status}}')"
+        server_status="$(docker ps -a --filter name=woodpecker-server --format '{% raw %}{{.Status}}{% endraw %}')"
+        postgres_status="$(docker ps -a --filter name=woodpecker-postgres --format '{% raw %}{{.Status}}{% endraw %}')"
         echo "controller-status=$server_status"
         echo "postgres-status=$postgres_status"
         echo "$server_status" | grep -vq Restarting
@@ -150,7 +150,7 @@
           root@{{ ci_worker_ip }} bash -s <<'EOF'
         set -euo pipefail
         test -z "$(docker ps -q --filter name=woodpecker-agent)"
-        worker_status="$(docker ps -a --filter name=woodpecker-agent --format '{{.Status}}')"
+        worker_status="$(docker ps -a --filter name=woodpecker-agent --format '{% raw %}{{.Status}}{% endraw %}')"
         echo "worker-status=$worker_status"
         echo "$worker_status" | grep -vq Restarting
         EOF

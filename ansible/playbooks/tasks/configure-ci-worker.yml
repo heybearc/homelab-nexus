@@ -182,7 +182,7 @@
         docker info >/dev/null
         running="\$(docker ps -q --filter name=woodpecker-agent)"
         test -z "\$running"
-        status="\$(docker ps -a --filter name=woodpecker-agent --format '{{.Status}}')"
+        status="\$(docker ps -a --filter name=woodpecker-agent --format '{% raw %}{{.Status}}{% endraw %}')"
         echo "worker-status=\$status"
         echo "\$status" | grep -vq Restarting
         echo "\$status" | grep -Eq 'Created|Exited'

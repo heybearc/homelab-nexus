@@ -172,8 +172,8 @@
         docker info >/dev/null
         test -z "$(docker ps -q --filter name=woodpecker-server)"
         test -z "$(docker ps -q --filter name=woodpecker-postgres)"
-        server_status="$(docker ps -a --filter name=woodpecker-server --format '{{.Status}}')"
-        postgres_status="$(docker ps -a --filter name=woodpecker-postgres --format '{{.Status}}')"
+        server_status="$(docker ps -a --filter name=woodpecker-server --format '{% raw %}{{.Status}}{% endraw %}')"
+        postgres_status="$(docker ps -a --filter name=woodpecker-postgres --format '{% raw %}{{.Status}}{% endraw %}')"
         echo "controller-status=$server_status"
         echo "postgres-status=$postgres_status"
         echo "$server_status" | grep -vq Restarting

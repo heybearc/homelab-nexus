@@ -106,6 +106,10 @@ if grep -q 'ubuntu-authorized-keys-present' "$ROOT/ansible/playbooks/tasks/bind-
 fi
 grep -q 'systemctl restart docker' "$WORKER"
 grep -q 'systemctl restart docker' "$CONTROLLER"
+if grep -R --include='*.yml' -n "{{.Status}}" "$ROOT/ansible/playbooks" | grep -v '{% raw %}'; then
+  echo "docker-status-format-is-templated-by-jinja"
+  exit 1
+fi
 grep -q 'set -euo pipefail' "$WORKER"
 grep -q 'set -euo pipefail' "$CONTROLLER"
 
