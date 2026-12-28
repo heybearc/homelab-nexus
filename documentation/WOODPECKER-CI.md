@@ -54,7 +54,9 @@ ansible-playbook playbooks/validate-woodpecker.yml
 ansible-playbook playbooks/deploy-woodpecker.yml --check --diff
 ```
 
-`validate-woodpecker.yml` is non-mutating. It exercises includes, dummy secret rendering, VM vs CT inventory, PBS headroom, pinned image digests, Docker port plans, idempotent fixtures, and mock rollback. It never sets `woodpecker_provision`.
+Playbooks load `ansible/group_vars/current_stable.yml` and keep Ubuntu 26.04 / Node 26.15.1 aligned with those pins.
+
+`validate-woodpecker.yml` is non-mutating. It exercises includes, dummy secret rendering, VM vs CT inventory, PBS datastore `homelab`, pinned image digests, Docker port plans, fail-closed identity, idempotent fixtures, and mock rollback. It never sets `woodpecker_provision`.
 
 Apply flags, all default false:
 

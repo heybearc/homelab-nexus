@@ -9,6 +9,7 @@
   connection: local
   gather_facts: false
   vars_files:
+    - ../group_vars/current_stable.yml
     - ../group_vars/woodpecker_deploy.yml
   tasks:
     - name: Require credentials
@@ -59,6 +60,7 @@
         nb_memory: "{{ woodpecker_memory }}"
         nb_disk: "{{ woodpecker_disk }}"
         nb_netbox_comment: "Woodpecker controller | {{ woodpecker_domain }} | CT{{ woodpecker_ctid }}"
+        nb_ip_description: "LXC CT{{ woodpecker_ctid }} {{ woodpecker_name }}"
         nb_dns_name: "{{ woodpecker_name }}.cloudigan.net"
 
     - name: Register worker in NetBox
@@ -72,6 +74,7 @@
         nb_memory: "{{ ci_worker_memory }}"
         nb_disk: "{{ ci_worker_disk }}"
         nb_netbox_comment: "Woodpecker isolated worker | VM{{ ci_worker_vmid }} | no public UI"
+        nb_ip_description: "QEMU VM{{ ci_worker_vmid }} {{ ci_worker_name }}"
         nb_dns_name: "{{ ci_worker_name }}.cloudigan.net"
 
     - name: Load or create local secrets
@@ -114,7 +117,7 @@
 
     - name: Hold GitHub OAuth
       ansible.builtin.debug:
-        msg: "GitHub OAuth app and webhook grant are held for review. WOODPECKER_GITHUB stays unset until secrets exist."
+        msg: "GitHub OAuth app and webhook grant are held for review. WOODPECKER_GITHUB stays false and the server stack stays down until client values exist."
       when: not (woodpecker_github_oauth | bool)
 
     - name: Hold monitoring enrollment

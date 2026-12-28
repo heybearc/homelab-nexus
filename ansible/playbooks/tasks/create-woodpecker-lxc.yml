@@ -39,6 +39,19 @@
 - name: Apply controller LXC create
   when: not (woodpecker_validate | default(false) | bool)
   block:
+    - name: Existing controller CT must already be woodpecker-01
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - "{{ woodpecker_node }}"
+          - bash
+          - -c
+          - "test \"$(pct config {{ woodpecker_ctid }} | awk -F': ' '/^hostname:/{print $2}')\" = '{{ woodpecker_name }}'"
+      when: woodpecker_ct_exists.rc == 0
+      changed_when: false
+
     - name: Download the Ubuntu 26.04 template when it is missing
       ansible.builtin.command:
         argv:

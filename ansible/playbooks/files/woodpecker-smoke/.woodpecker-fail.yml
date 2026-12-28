@@ -11,6 +11,22 @@ services:
       POSTGRES_PASSWORD: smoke
 
 steps:
+  - name: wait-db
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      PGPASSWORD: smoke
+    commands:
+      - |
+        i=0
+        until psql -h db -U smoke -d smoke -tA -c "select 1;" >/dev/null; do
+          i=$((i+1))
+          if [ "$i" -ge 30 ]; then
+            echo "database not ready after 30s"
+            exit 1
+          fi
+          sleep 1
+        done
+
   - name: create-marker
     image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     environment:

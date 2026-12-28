@@ -56,6 +56,21 @@
 - name: Apply worker VM create
   when: not (woodpecker_validate | default(false) | bool)
   block:
+    - name: Existing worker VM must already be a complete ci-01 guest
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<'EOF'
+        set -euo pipefail
+        cfg="$(qm config {{ ci_worker_vmid }})"
+        echo "$cfg" | awk -F': ' '/^name:/{print $2}' | grep -qx '{{ ci_worker_name }}'
+        echo "$cfg" | grep -q '^scsi0:'
+        echo "$cfg" | grep -q '^ide2:.*cloudinit'
+        EOF
+      args:
+        executable: /bin/bash
+      when: ci_worker_vm_exists.rc == 0
+      changed_when: false
+
     - name: Download and verify the Ubuntu 26.04 cloud image
       ansible.builtin.shell: |
         set -euo pipefail
@@ -74,7 +89,6 @@
     - name: Create the isolated worker VM
       ansible.builtin.shell: |
         set -euo pipefail
-        scp -F {{ homelab_ssh_config }} /tmp/ci-01-user-data.yml {{ ci_worker_node }}:/tmp/ci-01-user-data.yml
         ssh -F {{ homelab_ssh_config }} {{ ci_worker_node }} "bash -s" <<EOF
         set -euo pipefail
         qm create {{ ci_worker_vmid }} \\
@@ -100,9 +114,6 @@
         qm set {{ ci_worker_vmid }} --searchdomain {{ woodpecker_searchdomain }}
         qm set {{ ci_worker_vmid }} --ciuser root
         qm set {{ ci_worker_vmid }} --sshkeys /root/.ssh/authorized_keys
-        qm set {{ ci_worker_vmid }} --cicustom user=local:snippets/ci-01-user-data.yml
-        mkdir -p /var/lib/vz/snippets
-        cp /tmp/ci-01-user-data.yml /var/lib/vz/snippets/ci-01-user-data.yml
         qm resize {{ ci_worker_vmid }} scsi0 {{ ci_worker_disk }}G
         qm start {{ ci_worker_vmid }}
         EOF

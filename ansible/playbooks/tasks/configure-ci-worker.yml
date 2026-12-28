@@ -45,6 +45,8 @@
       ufw allow out to {{ woodpecker_nameserver_secondary }} port 53
       ufw allow out to {{ woodpecker_ip }} port {{ woodpecker_grpc_port }} proto tcp
       ufw allow out 443 proto tcp
+      iptables -C DOCKER-USER -p tcp --dport 3000 -j DROP || iptables -I DOCKER-USER -p tcp --dport 3000 -j DROP
+      iptables -C DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN || iptables -I DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN
       ufw --force enable
   when: woodpecker_validate | default(false) | bool
 
@@ -71,16 +73,6 @@
         executable: /bin/bash
       changed_when: true
 
-    - name: Start the worker agent
-      ansible.builtin.shell: |
-        set -euo pipefail
-        scp -i {{ homelab_root_key }} -o BatchMode=yes /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env root@{{ ci_worker_ip }}:/opt/woodpecker-agent/
-        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose up -d"
-        rm -f /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env
-      args:
-        executable: /bin/bash
-      no_log: true
-
     - name: Add worker firewall rules without reset
       ansible.builtin.shell: |
         set -euo pipefail
@@ -94,8 +86,41 @@
           ufw allow out to {{ woodpecker_nameserver_secondary }} port 53
           ufw allow out to {{ woodpecker_ip }} port {{ woodpecker_grpc_port }} proto tcp
           ufw allow out 443 proto tcp
+          iptables -C DOCKER-USER -p tcp --dport 3000 -j DROP || iptables -I DOCKER-USER -p tcp --dport 3000 -j DROP
+          iptables -C DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN || iptables -I DOCKER-USER -i lo -p tcp --dport 3000 -j RETURN
           ufw --force enable
         '"
       args:
         executable: /bin/bash
       changed_when: true
+
+    - name: Hold worker agent until GitHub OAuth is approved
+      ansible.builtin.debug:
+        msg: "Worker agent stays down while GitHub OAuth is held."
+      when: not (woodpecker_github_oauth | bool)
+
+    - name: Start the worker agent
+      ansible.builtin.shell: |
+        set -euo pipefail
+        scp -i {{ homelab_root_key }} -o BatchMode=yes /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env root@{{ ci_worker_ip }}:/opt/woodpecker-agent/
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose up -d"
+        rm -f /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env
+      args:
+        executable: /bin/bash
+      no_log: true
+      when: woodpecker_github_oauth | bool
+
+    - name: Confirm effective worker listeners after start
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
+          ss -lnt | grep -F \"127.0.0.1:3000\"
+          if ss -lnt | grep -E \"0.0.0.0:3000|:::3000|:9000|:8000|:5432\"; then
+            echo worker-wildcard-or-controller-port
+            exit 1
+          fi
+        '"
+      args:
+        executable: /bin/bash
+      changed_when: false
+      when: woodpecker_github_oauth | bool

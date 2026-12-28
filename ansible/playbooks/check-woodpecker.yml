@@ -10,6 +10,7 @@
   connection: local
   gather_facts: false
   vars_files:
+    - ../group_vars/current_stable.yml
     - ../group_vars/woodpecker_deploy.yml
   tasks:
     - name: Require lab API credentials for conflict checks

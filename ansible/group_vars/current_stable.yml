@@ -1,0 +1,20 @@
+---
+# Current stable pins for new deployments. Refresh these when a newer stable
+# release is the lab standard. Policy: documentation/CURRENT-STABLE-DEPLOYMENT.md
+
+current_ubuntu_release: "26.04"
+current_ubuntu_template: "local:vztmpl/ubuntu-26.04-standard_26.04-1_amd64.tar.zst"
+current_ubuntu_template_file: "ubuntu-26.04-standard_26.04-1_amd64.tar.zst"
+
+current_debian_release: "13"
+current_debian_template: "local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst"
+current_debian_template_file: "debian-13-standard_13.6-1_amd64.tar.zst"
+
+# Node.js Active LTS. Look up the current patch at deploy time if this pin is stale.
+current_node_major: "26"
+current_node_version: "26.15.1"
+
+# RTX 2080 SUPER on prox1. Newest production driver packaged in the Debian 13 CUDA repo.
+# Unix production branch is 620.85.02; that .run build is not in the CUDA apt repo.
+current_nvidia_driver: "620.70.10"
+current_nvidia_driver_deb: "620.70.10-1"

@@ -285,6 +285,24 @@
   changed_when: false
   check_mode: false
 
+- name: Read PBS storage identity
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} prox "pvesh get /storage/{{ woodpecker_backup_storage }} --output-format json"
+  args:
+    executable: /bin/bash
+  register: woodpecker_pbs_identity
+  changed_when: false
+  check_mode: false
+
+- name: PBS storage is datastore homelab on the backup server
+  ansible.builtin.assert:
+    that:
+      - (woodpecker_pbs_identity.stdout | regex_replace('(?s)^.*?(\\{.*\\}).*$', '\\1') | from_json).datastore == 'homelab'
+      - (woodpecker_pbs_identity.stdout | regex_replace('(?s)^.*?(\\{.*\\}).*$', '\\1') | from_json).server == '10.92.3.35'
+      - (woodpecker_pbs_identity.stdout | regex_replace('(?s)^.*?(\\{.*\\}).*$', '\\1') | from_json).storage == woodpecker_backup_storage
+    fail_msg: "Backup storage {{ woodpecker_backup_storage }} is not PBS datastore homelab at 10.92.3.35."
+
 - name: Read one existing PBS job for retention
   ansible.builtin.shell: |
     set -euo pipefail

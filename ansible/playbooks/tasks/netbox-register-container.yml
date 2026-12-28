@@ -18,6 +18,13 @@
     fail_msg: "NetBox already has a conflicting VM named {{ nb_container_name }}."
   when: woodpecker_validate | default(false) | bool
 
+- name: "Netbox | record planned registration for {{ nb_container_name }}"
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/netbox-{{ nb_container_name }}.json"
+    mode: "0600"
+    content: "{{ {'name': nb_container_name, 'vmid': nb_ctid, 'ip': nb_ip, 'comment': nb_netbox_comment | default(''), 'ip_description': nb_ip_description | default(''), 'dns_name': nb_dns_name | default(nb_container_name ~ '.cloudigan.net'), 'lookup_count': nb_vm_lookup.json.count} | to_nice_json }}"
+  when: woodpecker_validate | default(false) | bool
+
 - name: "Netbox | apply path for {{ nb_container_name }}"
   when: not (woodpecker_validate | default(false) | bool)
   block:

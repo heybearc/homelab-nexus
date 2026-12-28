@@ -2,13 +2,17 @@
 - name: Confirm current stable pins
   ansible.builtin.assert:
     that:
-      - woodpecker_ubuntu_release == '26.04'
-      - woodpecker_node_version == '26.15.1'
-      - woodpecker_template_file == 'ubuntu-26.04-standard_26.04-1_amd64.tar.zst'
+      - current_ubuntu_release == '26.04'
+      - current_ubuntu_template_file == 'ubuntu-26.04-standard_26.04-1_amd64.tar.zst'
+      - current_node_version == '26.15.1'
+      - woodpecker_ubuntu_release == current_ubuntu_release
+      - woodpecker_node_version == current_node_version
+      - woodpecker_template == current_ubuntu_template
+      - woodpecker_template_file == current_ubuntu_template_file
       - ci_worker_cloudimg_file == 'ubuntu-26.04-server-cloudimg-amd64.img'
       - "'v3.21.0' in woodpecker_server_image"
       - "'17.12-bookworm' in woodpecker_postgres_image"
-    fail_msg: "Woodpecker pins drifted from the current stable lab versions."
+    fail_msg: "Woodpecker pins drifted from ansible/group_vars/current_stable.yml."
 
 - name: Inspect pinned images on prox3 without starting Woodpecker
   ansible.builtin.command:

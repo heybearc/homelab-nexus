@@ -9,6 +9,7 @@
   connection: local
   gather_facts: false
   vars_files:
+    - ../group_vars/current_stable.yml
     - ../group_vars/woodpecker_deploy.yml
     - ../group_vars/woodpecker_validate.yml
   tasks:
@@ -57,6 +58,8 @@
         nb_cores: "{{ woodpecker_cores }}"
         nb_memory: "{{ woodpecker_memory }}"
         nb_disk: "{{ woodpecker_disk }}"
+        nb_netbox_comment: "Woodpecker controller | {{ woodpecker_domain }} | CT{{ woodpecker_ctid }}"
+        nb_ip_description: "LXC CT{{ woodpecker_ctid }} {{ woodpecker_name }}"
         nb_dns_name: "{{ woodpecker_name }}.cloudigan.net"
 
     - name: Include worker NetBox path
@@ -69,6 +72,8 @@
         nb_cores: "{{ ci_worker_cores }}"
         nb_memory: "{{ ci_worker_memory }}"
         nb_disk: "{{ ci_worker_disk }}"
+        nb_netbox_comment: "Woodpecker isolated worker | VM{{ ci_worker_vmid }} | no public UI"
+        nb_ip_description: "QEMU VM{{ ci_worker_vmid }} {{ ci_worker_name }}"
         nb_dns_name: "{{ ci_worker_name }}.cloudigan.net"
 
     - name: Include secrets path

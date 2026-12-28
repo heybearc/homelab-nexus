@@ -36,6 +36,47 @@
   register: woodpecker_controller_ports
   changed_when: false
 
+- name: Assert held identity in the rendered controller env
+  ansible.builtin.shell: |
+    set -euo pipefail
+    envfile="{{ woodpecker_fixture_dir if (woodpecker_validate | default(false) | bool) else '/tmp' }}/woodpecker-server.env"
+    python3 - "$envfile" "{{ woodpecker_github_oauth | bool }}" <<'PY'
+    import sys
+    path, oauth = sys.argv[1:]
+    vals = {}
+    for line in open(path):
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        vals[key] = value
+    if vals.get('WOODPECKER_OPEN') != 'false':
+        raise SystemExit('WOODPECKER_OPEN must stay false')
+    if oauth != 'True':
+        if vals.get('WOODPECKER_GITHUB') != 'false':
+            raise SystemExit('WOODPECKER_GITHUB must stay false while OAuth is held')
+        if vals.get('WOODPECKER_GITHUB_CLIENT') or vals.get('WOODPECKER_GITHUB_SECRET'):
+            raise SystemExit('held OAuth must not render GitHub client values')
+        print('identity-fail-closed-ok')
+    else:
+        if vals.get('WOODPECKER_GITHUB') != 'true':
+            raise SystemExit('approved OAuth must enable WOODPECKER_GITHUB')
+        if not vals.get('WOODPECKER_GITHUB_CLIENT') or not vals.get('WOODPECKER_GITHUB_SECRET'):
+            raise SystemExit('approved OAuth requires GitHub client values')
+        print('identity-oauth-ready')
+    PY
+  args:
+    executable: /bin/bash
+  changed_when: false
+  no_log: true
+
+- name: Record held identity fixture
+  ansible.builtin.copy:
+    dest: "{{ woodpecker_fixture_dir }}/identity-plan.json"
+    mode: "0600"
+    content: "{{ {'github_oauth': woodpecker_github_oauth | bool, 'woodpecker_open': woodpecker_open, 'admin': woodpecker_admin, 'github_enabled': (woodpecker_github_oauth | bool and woodpecker_github_client | length > 0), 'server_start': 'held-until-oauth'} | to_nice_json }}"
+  when: woodpecker_validate | default(false) | bool
+
 - name: Record intended controller firewall rules without resetting
   ansible.builtin.copy:
     dest: "{{ woodpecker_fixture_dir }}/controller-firewall.txt"
@@ -48,6 +89,10 @@
       ufw allow from {{ woodpecker_dns_target_ip }} to any port {{ woodpecker_port }} proto tcp
       ufw allow from {{ ci_worker_ip }} to any port {{ woodpecker_grpc_port }} proto tcp
       ufw allow from 10.92.3.2 to any port 9100 proto tcp
+      iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_port }} -j DROP || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_port }} -j DROP
+      iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_port }} -s {{ woodpecker_dns_target_ip }} -j RETURN || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_port }} -s {{ woodpecker_dns_target_ip }} -j RETURN
+      iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -j DROP || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -j DROP
+      iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -s {{ ci_worker_ip }} -j RETURN || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -s {{ ci_worker_ip }} -j RETURN
       ufw --force enable
   when: woodpecker_validate | default(false) | bool
 
@@ -71,16 +116,6 @@
         executable: /bin/bash
       changed_when: true
 
-    - name: Copy compose into the controller and start it
-      ansible.builtin.shell: |
-        set -euo pipefail
-        scp -F {{ homelab_ssh_config }} /tmp/woodpecker-server-compose.yml /tmp/woodpecker-server.env {{ woodpecker_node }}:/tmp/
-        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct push {{ woodpecker_ctid }} /tmp/woodpecker-server-compose.yml /opt/woodpecker/docker-compose.yml && pct push {{ woodpecker_ctid }} /tmp/woodpecker-server.env /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- chmod 600 /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- bash -c 'cd /opt/woodpecker && docker compose pull && docker compose up -d' && rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml"
-        rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml
-      args:
-        executable: /bin/bash
-      no_log: true
-
     - name: Add controller firewall rules without reset
       ansible.builtin.shell: |
         set -euo pipefail
@@ -92,8 +127,44 @@
           ufw allow from {{ woodpecker_dns_target_ip }} to any port {{ woodpecker_port }} proto tcp
           ufw allow from {{ ci_worker_ip }} to any port {{ woodpecker_grpc_port }} proto tcp
           ufw allow from 10.92.3.2 to any port 9100 proto tcp
+          iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_port }} -j DROP || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_port }} -j DROP
+          iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_port }} -s {{ woodpecker_dns_target_ip }} -j RETURN || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_port }} -s {{ woodpecker_dns_target_ip }} -j RETURN
+          iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -j DROP || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -j DROP
+          iptables -C DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -s {{ ci_worker_ip }} -j RETURN || iptables -I DOCKER-USER -p tcp --dport {{ woodpecker_grpc_port }} -s {{ ci_worker_ip }} -j RETURN
           ufw --force enable
         '"
       args:
         executable: /bin/bash
       changed_when: true
+
+    - name: Hold controller stack until GitHub OAuth is approved
+      ansible.builtin.debug:
+        msg: "Controller stack stays down while GitHub OAuth is held. WOODPECKER_GITHUB=false cannot start Woodpecker 3.21."
+      when: not (woodpecker_github_oauth | bool and woodpecker_github_client | length > 0 and woodpecker_github_secret | length > 0)
+
+    - name: Copy compose into the controller and start it
+      ansible.builtin.shell: |
+        set -euo pipefail
+        scp -F {{ homelab_ssh_config }} /tmp/woodpecker-server-compose.yml /tmp/woodpecker-server.env {{ woodpecker_node }}:/tmp/
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct push {{ woodpecker_ctid }} /tmp/woodpecker-server-compose.yml /opt/woodpecker/docker-compose.yml && pct push {{ woodpecker_ctid }} /tmp/woodpecker-server.env /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- chmod 600 /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- bash -c 'cd /opt/woodpecker && docker compose pull && docker compose up -d' && rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml"
+        rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml
+      args:
+        executable: /bin/bash
+      no_log: true
+      when: woodpecker_github_oauth | bool and woodpecker_github_client | length > 0 and woodpecker_github_secret | length > 0
+
+    - name: Confirm effective controller listeners after start
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
+          ss -lnt | grep -F \"{{ woodpecker_ip }}:{{ woodpecker_port }}\"
+          ss -lnt | grep -F \"{{ woodpecker_ip }}:{{ woodpecker_grpc_port }}\"
+          if ss -lnt | grep -E \"0.0.0.0:{{ woodpecker_port }}|:::{{ woodpecker_port }}|0.0.0.0:{{ woodpecker_grpc_port }}|:5432\"; then
+            echo wildcard-or-db-listener
+            exit 1
+          fi
+        '"
+      args:
+        executable: /bin/bash
+      changed_when: false
+      when: woodpecker_github_oauth | bool and woodpecker_github_client | length > 0 and woodpecker_github_secret | length > 0
