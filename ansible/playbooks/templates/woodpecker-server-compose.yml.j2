@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: {{ woodpecker_postgres_image }}
+    container_name: woodpecker-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: woodpecker
+      POSTGRES_USER: woodpecker
+      POSTGRES_PASSWORD: {{ woodpecker_postgres_password }}
+    volumes:
+      - /opt/woodpecker/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U woodpecker -d woodpecker"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    expose:
+      - "5432"
+
+  server:
+    image: {{ woodpecker_server_image }}
+    container_name: woodpecker-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - /opt/woodpecker/.env
+    ports:
+      - "{{ woodpecker_port }}:8000"
+      - "{{ woodpecker_grpc_port }}:9000"
+    volumes:
+      - /opt/woodpecker/data:/var/lib/woodpecker

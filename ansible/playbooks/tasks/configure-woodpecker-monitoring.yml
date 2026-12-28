@@ -1,0 +1,32 @@
+---
+- name: Install node_exporter on the controller
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq
+      apt-get install -y -qq prometheus-node-exporter
+      systemctl enable --now prometheus-node-exporter
+    '"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Install node_exporter on the worker
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq
+      apt-get install -y -qq prometheus-node-exporter
+      systemctl enable --now prometheus-node-exporter
+    '"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Note Prometheus and Kuma enrollment still needs the monitoring play
+  ansible.builtin.debug:
+    msg:
+      - "Scrape {{ woodpecker_ip }}:9100 and {{ ci_worker_ip }}:9100 from CT150 after review"
+      - "Uptime Kuma should watch {{ woodpecker_host }} only, not the worker or gRPC"

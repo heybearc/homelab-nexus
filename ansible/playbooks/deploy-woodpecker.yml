@@ -1,0 +1,115 @@
+---
+# Deploy Woodpecker CI lab guests. Defaults refuse apply.
+# Review placement, check/diff, routing, and identity changes before:
+#   ansible-playbook playbooks/deploy-woodpecker.yml -e woodpecker_provision=true
+# Edge publish and GitHub OAuth stay separate flags.
+
+- name: Deploy Woodpecker CI lab
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../group_vars/woodpecker_deploy.yml
+  tasks:
+    - name: Require credentials
+      ansible.builtin.assert:
+        that:
+          - netbox_token | length > 0
+        fail_msg: "Set NETBOX_TOKEN in the lab .env and source it before this playbook."
+
+    - name: Preflight capacity, IPAM, VMID, DNS, and proxy conflicts
+      ansible.builtin.include_tasks: tasks/woodpecker-preflight.yml
+
+    - name: Show the plan
+      ansible.builtin.debug:
+        msg:
+          - "CT{{ woodpecker_ctid }} {{ woodpecker_name }} @ {{ woodpecker_ip }} on {{ woodpecker_node }} {{ woodpecker_storage }}"
+          - "VM{{ ci_worker_vmid }} {{ ci_worker_name }} @ {{ ci_worker_ip }} on {{ ci_worker_node }} {{ ci_worker_storage }}"
+          - "{{ woodpecker_host }} → NPM → {{ woodpecker_ip }}:{{ woodpecker_port }}"
+          - "provision={{ woodpecker_provision }} publish_edge={{ woodpecker_publish_edge }} github_oauth={{ woodpecker_github_oauth }}"
+          - "images {{ woodpecker_server_image }} {{ woodpecker_agent_image }} {{ woodpecker_postgres_image }}"
+
+    - name: Stop before guest changes unless provision is approved
+      ansible.builtin.debug:
+        msg: "Hold: woodpecker_provision is false. No guests, packages, DNS, NPM, or GitHub access were changed."
+      when: not (woodpecker_provision | bool)
+
+    - name: Stop play after the held plan
+      ansible.builtin.meta: end_play
+      when: not (woodpecker_provision | bool)
+
+    - name: Create controller LXC
+      ansible.builtin.include_tasks: tasks/create-woodpecker-lxc.yml
+
+    - name: Create isolated worker VM
+      ansible.builtin.include_tasks: tasks/create-ci-worker-vm.yml
+
+    - name: Register controller in NetBox
+      ansible.builtin.include_tasks: tasks/netbox-register-container.yml
+      vars:
+        nb_container_name: "{{ woodpecker_name }}"
+        nb_ctid: "{{ woodpecker_ctid }}"
+        nb_ip: "{{ woodpecker_ip }}"
+        nb_function: "{{ woodpecker_function }}"
+        nb_cores: "{{ woodpecker_cores }}"
+        nb_memory: "{{ woodpecker_memory }}"
+        nb_disk: "{{ woodpecker_disk }}"
+        nb_netbox_comment: "Woodpecker controller | {{ woodpecker_domain }} | CT{{ woodpecker_ctid }}"
+        nb_dns_name: "{{ woodpecker_name }}.cloudigan.net"
+
+    - name: Register worker in NetBox
+      ansible.builtin.include_tasks: tasks/netbox-register-container.yml
+      vars:
+        nb_container_name: "{{ ci_worker_name }}"
+        nb_ctid: "{{ ci_worker_vmid }}"
+        nb_ip: "{{ ci_worker_ip }}"
+        nb_function: "{{ ci_worker_function }}"
+        nb_cores: "{{ ci_worker_cores }}"
+        nb_memory: "{{ ci_worker_memory }}"
+        nb_disk: "{{ ci_worker_disk }}"
+        nb_netbox_comment: "Woodpecker isolated worker | VM{{ ci_worker_vmid }} | no public UI"
+        nb_dns_name: "{{ ci_worker_name }}.cloudigan.net"
+
+    - name: Load or create local secrets
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-secrets.yml
+
+    - name: Install controller stack
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-controller.yml
+
+    - name: Install worker agent
+      ansible.builtin.include_tasks: tasks/configure-ci-worker.yml
+
+    - name: Schedule PBS backups
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-backup.yml
+
+    - name: Publish split DNS, NPM, and TLS
+      when: woodpecker_publish_edge | bool
+      block:
+        - name: Require NPM credentials for edge publish
+          ansible.builtin.assert:
+            that:
+              - npm_password | length > 0
+              - technitium_api_token | length > 8
+        - name: Technitium A record for the UI
+          ansible.builtin.include_tasks: tasks/configure-woodpecker-dns.yml
+        - name: NPM proxy and certificate
+          ansible.builtin.include_tasks: tasks/configure-woodpecker-npm.yml
+
+    - name: Hold edge publish
+      ansible.builtin.debug:
+        msg: "Edge publish held. Split DNS, public DNS, NPM, and TLS were not changed."
+      when: not (woodpecker_publish_edge | bool)
+
+    - name: Hold GitHub OAuth
+      ansible.builtin.debug:
+        msg: "GitHub OAuth app and webhook grant are held for review. WOODPECKER_GITHUB stays unset until secrets exist."
+      when: not (woodpecker_github_oauth | bool)
+
+    - name: Hold monitoring enrollment
+      ansible.builtin.debug:
+        msg: "Monitoring enrollment held unless woodpecker_enroll_monitoring is true."
+      when: not (woodpecker_enroll_monitoring | bool)
+
+    - name: Enroll node_exporter targets
+      ansible.builtin.include_tasks: tasks/configure-woodpecker-monitoring.yml
+      when: woodpecker_enroll_monitoring | bool

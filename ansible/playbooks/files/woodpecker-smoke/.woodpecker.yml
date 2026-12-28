@@ -1,0 +1,50 @@
+# Synthetic smoke pipeline for INF-CI-001.
+# Pin every image by digest after the first approved pull. Do not add deploy keys.
+# This file is not wired to any fleet app repo.
+
+when:
+  event: [manual, push]
+
+steps:
+  - name: clone-proof
+    image: woodpeckerci/plugin-git:v2.12.1
+    settings:
+      partial: false
+
+  - name: disposable-db
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: smoke
+      POSTGRES_USER: smoke
+      POSTGRES_PASSWORD: smoke
+    commands:
+      - pg_isready -U smoke -d smoke
+      - psql -U smoke -d smoke -c 'create table smoke_run(id int primary key, note text);'
+      - psql -U smoke -d smoke -c "insert into smoke_run values (1, 'ok');"
+      - psql -U smoke -d smoke -c 'select note from smoke_run;'
+
+  - name: mail-sink
+    image: axllent/mailpit:v1.21.8
+    commands:
+      - wget -qO- http://127.0.0.1:8025/api/v1/info || true
+
+  - name: browser
+    image: mcr.microsoft.com/playwright:v1.55.0-noble
+    commands:
+      - node -e "console.log('playwright-image-present')"
+
+  - name: sanitized-artifact
+    image: alpine:3.22.1
+    commands:
+      - mkdir -p /woodpecker/src/artifacts
+      - echo "smoke-ok" > /woodpecker/src/artifacts/result.txt
+      - grep -v -E 'SECRET|TOKEN|PASSWORD|BEGIN ' /woodpecker/src/artifacts/result.txt
+    volumes:
+      - artifacts:/woodpecker/src/artifacts
+
+  - name: failure-cleanup
+    image: alpine:3.22.1
+    commands:
+      - echo "cleanup-marker" > /tmp/woodpecker-smoke-cleanup
+      - rm -f /tmp/woodpecker-smoke-cleanup
+      - test ! -f /tmp/woodpecker-smoke-cleanup

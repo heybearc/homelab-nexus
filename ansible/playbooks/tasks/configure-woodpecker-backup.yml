@@ -1,0 +1,75 @@
+---
+- name: List Proxmox backup jobs
+  ansible.builtin.shell: |
+    ssh -F {{ homelab_ssh_config }} prox "pvesh get /cluster/backup --output-format json" | python3 -c 'import sys; raw=sys.stdin.read(); print(raw[raw.find("["):])'
+  register: woodpecker_backup_jobs
+  changed_when: false
+
+- name: Detect existing PBS jobs
+  ansible.builtin.set_fact:
+    woodpecker_backup_exists: >-
+      {{
+        (woodpecker_backup_jobs.stdout | from_json)
+        | selectattr('vmid', 'defined')
+        | map(attribute='vmid')
+        | map('string')
+        | select('regex', '(^|,)' ~ (woodpecker_ctid | string) ~ '(,|$)')
+        | list | length > 0
+      }}
+    ci_worker_backup_exists: >-
+      {{
+        (woodpecker_backup_jobs.stdout | from_json)
+        | selectattr('vmid', 'defined')
+        | map(attribute='vmid')
+        | map('string')
+        | select('regex', '(^|,)' ~ (ci_worker_vmid | string) ~ '(,|$)')
+        | list | length > 0
+      }}
+
+- name: Create the controller PBS job
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - prox
+      - pvesh
+      - create
+      - /cluster/backup
+      - --vmid
+      - "{{ woodpecker_ctid }}"
+      - --storage
+      - "{{ woodpecker_backup_storage }}"
+      - --schedule
+      - "{{ woodpecker_backup_schedule }}"
+      - --mode
+      - snapshot
+      - --compress
+      - zstd
+      - --enabled
+      - "1"
+  when: not woodpecker_backup_exists
+
+- name: Create the worker PBS job
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - prox
+      - pvesh
+      - create
+      - /cluster/backup
+      - --vmid
+      - "{{ ci_worker_vmid }}"
+      - --storage
+      - "{{ woodpecker_backup_storage }}"
+      - --schedule
+      - "{{ woodpecker_backup_schedule }}"
+      - --mode
+      - snapshot
+      - --compress
+      - zstd
+      - --enabled
+      - "1"
+  when: not ci_worker_backup_exists

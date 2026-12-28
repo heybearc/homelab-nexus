@@ -1,0 +1,56 @@
+---
+- name: Install Docker on the controller
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -qq
+      apt-get install -y -qq ca-certificates curl openssl ufw
+      if ! command -v docker >/dev/null; then
+        curl -fsSL https://get.docker.com | sh
+        systemctl enable --now docker
+      fi
+      mkdir -p /opt/woodpecker/postgres /opt/woodpecker/data
+    '"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Render controller compose and env
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - src: ../templates/woodpecker-server-compose.yml.j2
+      dest: /tmp/woodpecker-server-compose.yml
+    - src: ../templates/woodpecker-server.env.j2
+      dest: /tmp/woodpecker-server.env
+  no_log: true
+
+- name: Copy compose into the controller and start it
+  ansible.builtin.shell: |
+    set -euo pipefail
+    scp -F {{ homelab_ssh_config }} /tmp/woodpecker-server-compose.yml /tmp/woodpecker-server.env {{ woodpecker_node }}:/tmp/
+    ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct push {{ woodpecker_ctid }} /tmp/woodpecker-server-compose.yml /opt/woodpecker/docker-compose.yml && pct push {{ woodpecker_ctid }} /tmp/woodpecker-server.env /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- chmod 600 /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- bash -c 'cd /opt/woodpecker && docker compose pull && docker compose up -d' && rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml"
+    rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml
+  args:
+    executable: /bin/bash
+  no_log: true
+
+- name: Restrict controller ports
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
+      ufw --force reset
+      ufw default deny incoming
+      ufw default allow outgoing
+      ufw allow from 10.92.0.0/16 to any port 22 proto tcp
+      ufw allow from {{ woodpecker_dns_target_ip }} to any port {{ woodpecker_port }} proto tcp
+      ufw allow from {{ ci_worker_ip }} to any port {{ woodpecker_grpc_port }} proto tcp
+      ufw allow from 10.92.3.2 to any port 9100 proto tcp
+      ufw --force enable
+    '"
+  args:
+    executable: /bin/bash
+  changed_when: true

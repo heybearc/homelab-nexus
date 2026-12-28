@@ -1,0 +1,87 @@
+---
+# Woodpecker CI lab (INF-CI-001). Standalone guests, not blue-green.
+# Apply stays off until review: woodpecker_provision false, woodpecker_publish_edge false,
+# woodpecker_github_oauth false.
+#
+# Controller: LXC woodpecker-01 CT213 10.92.3.88 prox2 truenas-zvol
+# Worker:     VM  ci-01         VM214 10.92.3.89 prox3 truenas-proxmox
+# Public UI:  https://ci.cloudigan.net → NPM 10.92.3.3 → 10.92.3.88:8000
+# gRPC 9000 stays on the lab LAN, source-restricted to the worker.
+
+woodpecker_provision: false
+woodpecker_publish_edge: false
+woodpecker_github_oauth: false
+woodpecker_enroll_monitoring: false
+
+woodpecker_name: woodpecker-01
+woodpecker_ctid: 213
+woodpecker_function: utility
+woodpecker_ip: "10.92.3.88"
+woodpecker_cidr: 24
+woodpecker_gateway: "10.92.3.1"
+woodpecker_bridge: vmbr0923
+woodpecker_memory: 4096
+woodpecker_cores: 2
+woodpecker_disk: 32
+woodpecker_port: 8000
+woodpecker_grpc_port: 9000
+woodpecker_node: prox2
+woodpecker_storage: truenas-zvol
+woodpecker_template: "local:vztmpl/ubuntu-26.04-standard_26.04-1_amd64.tar.zst"
+woodpecker_template_file: "ubuntu-26.04-standard_26.04-1_amd64.tar.zst"
+
+ci_worker_name: ci-01
+ci_worker_vmid: 214
+ci_worker_function: dev
+ci_worker_ip: "10.92.3.89"
+ci_worker_cidr: 24
+ci_worker_gateway: "10.92.3.1"
+ci_worker_bridge: vmbr0923
+ci_worker_memory: 8192
+ci_worker_cores: 4
+ci_worker_disk: 64
+ci_worker_node: prox3
+ci_worker_storage: truenas-proxmox
+ci_worker_cloudimg_url: "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-amd64.img"
+ci_worker_cloudimg_file: "ubuntu-26.04-server-cloudimg-amd64.img"
+ci_worker_cloudimg_sha256: "3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0"
+
+woodpecker_domain: ci.cloudigan.net
+woodpecker_host: "https://ci.cloudigan.net"
+woodpecker_oauth_callback: "https://ci.cloudigan.net/authorize"
+woodpecker_webhook_url: "https://ci.cloudigan.net/api/hook"
+woodpecker_dns_target_ip: "10.92.3.3"
+woodpecker_public_wan_ip: "174.104.207.3"
+woodpecker_admin: heybearc
+woodpecker_open: "false"
+
+woodpecker_server_image: "woodpeckerci/woodpecker-server:v3.21.0"
+woodpecker_agent_image: "woodpeckerci/woodpecker-agent:v3.21.0"
+woodpecker_postgres_image: "postgres:17.12-bookworm"
+woodpecker_plugin_git_image: "woodpeckerci/plugin-git:v2.12.1"
+
+woodpecker_nameserver: "10.92.3.10"
+woodpecker_nameserver_secondary: "10.92.3.11"
+woodpecker_searchdomain: cloudigan.net
+
+woodpecker_backup_storage: pbs
+woodpecker_backup_schedule: daily
+woodpecker_secrets_file: "{{ playbook_dir }}/../secrets/woodpecker.env"
+
+woodpecker_ubuntu_release: "26.04"
+woodpecker_node_version: "26.15.1"
+
+technitium_url: "{{ lookup('env', 'TECHNITIUM_URL') | default('http://10.92.3.10:5380', true) }}"
+technitium_api_token: "{{ lookup('env', 'TECHNITIUM_API_TOKEN') | default('', true) }}"
+
+npm_url: "{{ lookup('env', 'NPM_URL') | default('http://10.92.3.3:81', true) }}"
+npm_email: "{{ lookup('env', 'NPM_EMAIL') | default('admin@cloudigan.net', true) }}"
+npm_password: "{{ lookup('env', 'NPM_PASSWORD') | default('', true) }}"
+npm_ssl: true
+
+netbox_url: "{{ lookup('env', 'NETBOX_URL') | default('http://10.92.3.18', true) }}"
+netbox_token: "{{ lookup('env', 'NETBOX_TOKEN') | default('', true) }}"
+
+homelab_ssh_config: "{{ playbook_dir }}/../../.cloudy-work/ssh_config_master.conf"
+homelab_root_key: "{{ lookup('env', 'HOME') }}/.ssh/homelab_root"
+homelab_root_pubkey: "{{ lookup('env', 'HOME') }}/.ssh/homelab_root.pub"

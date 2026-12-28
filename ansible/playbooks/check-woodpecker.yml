@@ -1,0 +1,46 @@
+---
+# Read-only INF-CI-001 preflight. Does not create guests, DNS, NPM, or GitHub apps.
+#
+#   cd ansible
+#   set -a && source /Users/cory/Projects/homelab-nexus/.env && set +a
+#   ansible-playbook playbooks/check-woodpecker.yml
+
+- name: Woodpecker CI preflight (read-only)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - ../group_vars/woodpecker_deploy.yml
+  tasks:
+    - name: Require lab API credentials for conflict checks
+      ansible.builtin.assert:
+        that:
+          - netbox_token | length > 0
+          - npm_password | length > 0
+          - technitium_api_token | length > 8
+        fail_msg: "Set NETBOX_TOKEN, NPM_PASSWORD, and TECHNITIUM_API_TOKEN before preflight."
+
+    - name: Refuse apply flags during preflight
+      ansible.builtin.assert:
+        that:
+          - not (woodpecker_provision | bool)
+          - not (woodpecker_publish_edge | bool)
+          - not (woodpecker_github_oauth | bool)
+        fail_msg: "check-woodpecker.yml is read-only. Leave provision, publish, and GitHub OAuth flags false."
+
+    - name: Run placement and conflict probes
+      ansible.builtin.include_tasks: tasks/woodpecker-preflight.yml
+
+    - name: Show the held routing plan
+      ansible.builtin.debug:
+        msg:
+          - "UI {{ woodpecker_host }} → NPM {{ woodpecker_dns_target_ip }} → {{ woodpecker_ip }}:{{ woodpecker_port }}"
+          - "OAuth callback {{ woodpecker_oauth_callback }}"
+          - "Webhook {{ woodpecker_webhook_url }} (signature verified by Woodpecker; GitHub must reach NPM)"
+          - "Split DNS Technitium {{ woodpecker_domain }} A {{ woodpecker_dns_target_ip }}"
+          - "Public DNS Wix {{ woodpecker_domain }} A {{ woodpecker_public_wan_ip }} (held)"
+          - "Worker {{ ci_worker_name }} {{ ci_worker_ip }} has no NPM, no public DNS, no published 9000/5432/3000"
+          - "gRPC {{ woodpecker_ip }}:{{ woodpecker_grpc_port }} allowed only from {{ ci_worker_ip }}"
+          - "WOODPECKER_OPEN=false WOODPECKER_ADMIN={{ woodpecker_admin }}"
+          - "GitHub OAuth app is not created in this preflight"
+          - "Fleet GitHub Actions stay disabled; this lab does not enable app CI"

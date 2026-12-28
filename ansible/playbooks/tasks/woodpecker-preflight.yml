@@ -1,0 +1,259 @@
+---
+- name: Confirm SSH to Proxmox nodes
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - -o
+      - ConnectTimeout=12
+      - -o
+      - BatchMode=yes
+      - "{{ item }}"
+      - hostname
+  loop:
+    - prox1
+    - prox2
+    - prox3
+  changed_when: false
+  check_mode: false
+
+- name: Read cluster guest inventory
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} -o ConnectTimeout=15 prox \
+      "pvesh get /cluster/resources --type vm --output-format json"
+  args:
+    executable: /bin/bash
+  register: woodpecker_cluster_vms
+  changed_when: false
+  check_mode: false
+
+- name: Parse used VMIDs and names
+  ansible.builtin.set_fact:
+    woodpecker_used_vmids: "{{ woodpecker_cluster_vms.stdout | from_json | map(attribute='vmid') | map('int') | list }}"
+    woodpecker_used_names: "{{ woodpecker_cluster_vms.stdout | from_json | map(attribute='name') | list }}"
+
+- name: Controller VMID is free or already woodpecker-01
+  ansible.builtin.assert:
+    that:
+      - >-
+        (woodpecker_ctid | int) not in woodpecker_used_vmids
+        or woodpecker_name in woodpecker_used_names
+    fail_msg: "CTID {{ woodpecker_ctid }} is already used by another guest."
+
+- name: Worker VMID is free or already ci-01
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ci_worker_vmid | int) not in woodpecker_used_vmids
+        or ci_worker_name in woodpecker_used_names
+    fail_msg: "VMID {{ ci_worker_vmid }} is already used by another guest."
+
+- name: Guest names are unused or already ours
+  ansible.builtin.assert:
+    that:
+      - woodpecker_name not in woodpecker_used_names or (woodpecker_ctid | int) in woodpecker_used_vmids
+      - ci_worker_name not in woodpecker_used_names or (ci_worker_vmid | int) in woodpecker_used_vmids
+    fail_msg: "woodpecker-01 or ci-01 already exists under a different VMID."
+
+- name: Read node memory
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -F {{ homelab_ssh_config }} {{ item }} "pvesh get /nodes/{{ item }}/status --output-format json"
+  args:
+    executable: /bin/bash
+  loop:
+    - "{{ woodpecker_node }}"
+    - "{{ ci_worker_node }}"
+  register: woodpecker_node_status
+  changed_when: false
+  check_mode: false
+
+- name: Controller node has RAM headroom
+  ansible.builtin.assert:
+    that:
+      - (woodpecker_node_status.results[0].stdout | from_json).memory.available | int > (woodpecker_memory | int) * 1024 * 1024 * 2
+    fail_msg: "{{ woodpecker_node }} does not have enough available RAM for {{ woodpecker_name }}."
+
+- name: Worker node has RAM headroom
+  ansible.builtin.assert:
+    that:
+      - (woodpecker_node_status.results[1].stdout | from_json).memory.available | int > (ci_worker_memory | int) * 1024 * 1024 * 2
+    fail_msg: "{{ ci_worker_node }} does not have enough available RAM for {{ ci_worker_name }}."
+
+- name: Ubuntu 26.04 LXC template is present on the controller node
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ homelab_ssh_config }}"
+      - "{{ woodpecker_node }}"
+      - test
+      - -f
+      - "/var/lib/vz/template/cache/{{ woodpecker_template_file }}"
+  changed_when: false
+  check_mode: false
+
+- name: Query NetBox for planned addresses
+  ansible.builtin.uri:
+    url: "{{ netbox_url }}/api/ipam/ip-addresses/?address={{ item }}/32"
+    method: GET
+    headers:
+      Authorization: "Token {{ netbox_token }}"
+    return_content: true
+    status_code: [200]
+  loop:
+    - "{{ woodpecker_ip }}"
+    - "{{ ci_worker_ip }}"
+  register: woodpecker_netbox_ips
+  changed_when: false
+  check_mode: false
+
+- name: Planned IPs are free or already assigned to these guests
+  ansible.builtin.assert:
+    that:
+      - >-
+        (woodpecker_netbox_ips.results[0].json.count | int) == 0
+        or (woodpecker_name in (woodpecker_netbox_ips.results[0].json.results[0].dns_name | default('')))
+        or (woodpecker_domain in (woodpecker_netbox_ips.results[0].json.results[0].dns_name | default('')))
+      - >-
+        (woodpecker_netbox_ips.results[1].json.count | int) == 0
+        or (ci_worker_name in (woodpecker_netbox_ips.results[1].json.results[0].dns_name | default('')))
+    fail_msg: "NetBox already holds {{ woodpecker_ip }} or {{ ci_worker_ip }} for another guest."
+
+- name: Probe planned IPs for unexpected listeners
+  ansible.builtin.command:
+    argv: [nc, -z, -G, "2", "{{ item }}", "22"]
+  loop:
+    - "{{ woodpecker_ip }}"
+    - "{{ ci_worker_ip }}"
+  register: woodpecker_ip_ssh
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: Planned IPs are dark unless these guests already exist
+  ansible.builtin.assert:
+    that:
+      - woodpecker_ip_ssh.results[0].rc != 0 or (woodpecker_ctid | int) in woodpecker_used_vmids
+      - woodpecker_ip_ssh.results[1].rc != 0 or (ci_worker_vmid | int) in woodpecker_used_vmids
+    fail_msg: "SSH already answers on {{ woodpecker_ip }} or {{ ci_worker_ip }}."
+
+- name: Query Technitium for UI and guest names
+  ansible.builtin.uri:
+    url: "{{ technitium_url }}/api/zones/records/get"
+    method: GET
+    body_format: form-urlencoded
+    body:
+      token: "{{ technitium_api_token }}"
+      domain: "{{ item }}"
+    return_content: true
+    status_code: [200]
+  loop:
+    - "{{ woodpecker_domain }}"
+    - "{{ woodpecker_name }}.{{ woodpecker_searchdomain }}"
+    - "{{ ci_worker_name }}.{{ woodpecker_searchdomain }}"
+  register: woodpecker_dns_lookup
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Record whether Technitium already has the names
+  ansible.builtin.set_fact:
+    woodpecker_dns_ui_records: "{{ woodpecker_dns_lookup.results[0].json.response.records | default([]) }}"
+    woodpecker_dns_controller_records: "{{ woodpecker_dns_lookup.results[1].json.response.records | default([]) }}"
+    woodpecker_dns_worker_records: "{{ woodpecker_dns_lookup.results[2].json.response.records | default([]) }}"
+
+- name: UI name is unused or already points at NPM
+  ansible.builtin.assert:
+    that:
+      - >-
+        (woodpecker_dns_ui_records | length) == 0
+        or (
+          woodpecker_dns_ui_records
+          | selectattr('type', 'equalto', 'A')
+          | map(attribute='rData.ipAddress')
+          | select('equalto', woodpecker_dns_target_ip)
+          | list
+          | length
+        ) > 0
+    fail_msg: "{{ woodpecker_domain }} already exists in Technitium with a different target."
+
+- name: Worker name is not published as a public UI
+  ansible.builtin.assert:
+    that:
+      - (woodpecker_dns_worker_records | selectattr('type', 'equalto', 'A') | list | length) == 0
+        or (ci_worker_ip in (woodpecker_dns_worker_records | selectattr('type', 'equalto', 'A') | map(attribute='rData.ipAddress') | list))
+    fail_msg: "{{ ci_worker_name }}.cloudigan.net already has a conflicting A record."
+
+- name: Login to NPM for proxy conflict check
+  ansible.builtin.uri:
+    url: "{{ npm_url }}/api/tokens"
+    method: POST
+    body_format: json
+    body:
+      identity: "{{ npm_email }}"
+      secret: "{{ npm_password }}"
+    status_code: [200]
+    return_content: true
+  register: woodpecker_npm_login
+  check_mode: false
+  no_log: true
+
+- name: List NPM proxy hosts
+  ansible.builtin.uri:
+    url: "{{ npm_url }}/api/nginx/proxy-hosts"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ woodpecker_npm_login.json.token }}"
+    return_content: true
+    status_code: [200]
+  register: woodpecker_npm_hosts
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Find an existing UI proxy
+  ansible.builtin.set_fact:
+    woodpecker_npm_existing: "{{ woodpecker_npm_hosts.json | selectattr('domain_names', 'contains', woodpecker_domain) | list }}"
+    woodpecker_npm_worker: "{{ woodpecker_npm_hosts.json | selectattr('domain_names', 'contains', ci_worker_name ~ '.cloudigan.net') | list }}"
+    woodpecker_npm_grpc: "{{ woodpecker_npm_hosts.json | selectattr('forward_port', 'equalto', woodpecker_grpc_port | int) | list }}"
+
+- name: NPM has no conflicting CI proxy
+  ansible.builtin.assert:
+    that:
+      - woodpecker_npm_worker | length == 0
+      - >-
+        (woodpecker_npm_existing | length) == 0
+        or (
+          woodpecker_npm_existing[0].forward_host == woodpecker_ip
+          and (woodpecker_npm_existing[0].forward_port | int) == (woodpecker_port | int)
+        )
+    fail_msg: "NPM already publishes a conflicting CI or worker host."
+
+- name: Public DNS for the UI is empty or already the lab WAN
+  ansible.builtin.command:
+    argv: [dig, +short, "{{ woodpecker_domain }}", A, "@1.1.1.1"]
+  register: woodpecker_public_dns
+  changed_when: false
+  check_mode: false
+
+- name: Public UI name is unused or already the lab WAN
+  ansible.builtin.assert:
+    that:
+      - >-
+        (woodpecker_public_dns.stdout | trim | length) == 0
+        or woodpecker_public_wan_ip in woodpecker_public_dns.stdout
+    fail_msg: "Public DNS for {{ woodpecker_domain }} already points somewhere other than the lab WAN."
+
+- name: Preflight summary
+  ansible.builtin.debug:
+    msg:
+      - "VMIDs {{ woodpecker_ctid }} and {{ ci_worker_vmid }} accepted"
+      - "IPs {{ woodpecker_ip }} and {{ ci_worker_ip }} accepted"
+      - "Technitium UI records: {{ woodpecker_dns_ui_records | length }}"
+      - "NPM UI proxies: {{ woodpecker_npm_existing | length }}"
+      - "Public DNS: {{ woodpecker_public_dns.stdout | default('') | trim | default('empty', true) }}"
+      - "Ubuntu LXC template present on {{ woodpecker_node }}"
+      - "Worker cloud image pin {{ ci_worker_cloudimg_file }} sha256 {{ ci_worker_cloudimg_sha256 }}"

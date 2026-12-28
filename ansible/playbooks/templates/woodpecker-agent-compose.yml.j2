@@ -1,0 +1,12 @@
+services:
+  agent:
+    image: {{ woodpecker_agent_image }}
+    container_name: woodpecker-agent
+    restart: unless-stopped
+    env_file:
+      - /opt/woodpecker-agent/.env
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/woodpecker-agent/config:/etc/woodpecker
+    extra_hosts:
+      - "woodpecker-01:{{ woodpecker_ip }}"

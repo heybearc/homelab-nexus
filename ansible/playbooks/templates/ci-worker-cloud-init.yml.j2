@@ -1,0 +1,13 @@
+#cloud-config
+hostname: {{ ci_worker_name }}
+manage_etc_hosts: true
+ssh_pwauth: false
+disable_root: false
+package_update: true
+package_upgrade: true
+packages:
+  - qemu-guest-agent
+  - ca-certificates
+  - curl
+runcmd:
+  - systemctl enable --now qemu-guest-agent
