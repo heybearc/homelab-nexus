@@ -192,10 +192,7 @@
           echo 'worker cloud-init still deletes ubuntu authorized_keys'
           exit 1
         fi
-        if grep -R --include='*.yml' -n '{{.Status}}' "{{ playbook_dir }}" | grep -v '{% raw %}'; then
-          echo 'docker status format is still templated by Jinja'
-          exit 1
-        fi
+        python3 -c "import pathlib,sys; root=pathlib.Path(sys.argv[1]); needle='{'+'{.Status}}'; bad=['%s:%s'%(p,n) for p in root.rglob('*.yml') for n,l in enumerate(p.read_text().splitlines(),1) if needle in l and 'endraw' not in l]; raise SystemExit('docker status format is still templated by Jinja: '+', '.join(bad) if bad else 0)" "{{ playbook_dir }}"
         if grep -q 'cloudinit dump {{ ci_worker_vmid }} user' "$worker"; then
           echo 'worker create still treats generated cloud-init dump as custom user-data'
           exit 1
