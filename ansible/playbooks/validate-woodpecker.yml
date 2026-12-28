@@ -171,11 +171,25 @@
         grep -q 'Bind an existing controller before any guest writes' "$controller"
         grep -q 'Bind an existing worker before any guest writes' "$worker"
         grep -q 'audit-authorized-keys' "$controller"
-        grep -q 'cicustom' "$worker"
+        grep -q 'inf-ci-001-ci-01-seed.iso' "$worker"
         grep -q 'verify-qemu-bootstrap' "$worker"
         grep -q 'homelab_root_pubkey' "$worker"
         grep -q 'verify-snippet-ownership' "$worker"
         grep -q 'ssh_authorized_keys' "{{ playbook_dir }}/templates/ci-worker-cloud-init.yml.j2"
+        grep -q 'name: root' "{{ playbook_dir }}/templates/ci-worker-cloud-init.yml.j2"
+        grep -q '%U:%G:%a' "$worker"
+        if grep -q '%U %G %a' "$worker"; then
+          echo 'worker create still uses a spaced stat format'
+          exit 1
+        fi
+        if grep -q 'cicustom' "$worker"; then
+          echo 'worker create still uses cicustom snippets'
+          exit 1
+        fi
+        if grep -q 'rm -f /home/ubuntu/.ssh/authorized_keys' "{{ playbook_dir }}/templates/ci-worker-cloud-init.yml.j2"; then
+          echo 'worker cloud-init still deletes ubuntu authorized_keys'
+          exit 1
+        fi
         if grep -q 'cloudinit dump {{ ci_worker_vmid }} user' "$worker"; then
           echo 'worker create still treats generated cloud-init dump as custom user-data'
           exit 1

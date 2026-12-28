@@ -26,7 +26,7 @@ setup_mocks() {
   printf '%s\n' "$INTENDED" >"$mock_root/homelab_root.pub"
   : >"$mock_root/ssh_config"
   local tool
-  for tool in ssh scp pct qm pveam curl sha256sum install; do
+  for tool in ssh scp pct qm pveam curl sha256sum install genisoimage isoinfo; do
     ln -sf "$MOCK_PY" "$mock_root/bin/$tool"
   done
   for tool in apt-get systemctl; do
@@ -64,16 +64,20 @@ EOF
 seed_qemu() {
   local mock_root="$1"
   local ip="$2"
-  mkdir -p "$mock_root/vz/snippets"
-  printf '%s\n' '#cloud-config' "hostname: ci-01" 'ssh_authorized_keys:' "  - $INTENDED" 'packages:' '  - qemu-guest-agent' \
-    >"$mock_root/vz/snippets/inf-ci-001-ci-01-user-data.yml"
-  chmod 600 "$mock_root/vz/snippets/inf-ci-001-ci-01-user-data.yml"
+  mkdir -p "$mock_root/vz/template/iso" "$mock_root/seed-src"
+  printf '%s\n' '#cloud-config' "hostname: ci-01" 'disable_root: false' 'users:' '  - name: root' '    lock_passwd: true' '    ssh_authorized_keys:' "      - $INTENDED" '  - name: ubuntu' '    lock_passwd: true' 'packages:' '  - qemu-guest-agent' \
+    >"$mock_root/seed-src/user-data"
+  printf '%s\n' 'instance-id: inf-ci-001-ci-01' 'local-hostname: ci-01' >"$mock_root/seed-src/meta-data"
+  printf '%s\n' 'version: 2' 'ethernets:' '  net0:' "    addresses:" "      - ${ip}/24" >"$mock_root/seed-src/network-config"
+  tar -C "$mock_root/seed-src" -cf "$mock_root/vz/template/iso/inf-ci-001-ci-01-seed.iso" user-data meta-data network-config
+  chmod 600 "$mock_root/vz/template/iso/inf-ci-001-ci-01-seed.iso"
   cat >"$mock_root/pve/qemu-server/214.conf" <<EOF
 name: ci-01
 agent: enabled=1
-ide2: truenas-proxmox:vm-214-cloudinit,media=cdrom
+net0: virtio=02:00:00:00:00:89,bridge=vmbr0923
+ide2: local:iso/inf-ci-001-ci-01-seed.iso,media=cdrom
 ipconfig0: ip=${ip}/24,gw=10.92.3.1
-cicustom: user=local:snippets/inf-ci-001-ci-01-user-data.yml
+ciuser: root
 sshkeys: ssh-ed25519%20AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey%20homelab_root
 scsi0: truenas-proxmox:vm-214-disk-0
 status: running
@@ -86,7 +90,7 @@ setup_mocks "$CREATE"
 run_fixture "$CREATE" all
 grep -q 'pct create 213' "$CREATE/writes.log"
 grep -q 'qm create 214' "$CREATE/writes.log"
-grep -q 'qm set 214 --cicustom' "$CREATE/writes.log"
+grep -q 'qm set 214 --ide2 local:iso/inf-ci-001-ci-01-seed.iso,media=cdrom' "$CREATE/writes.log"
 grep -q 'qm start 214' "$CREATE/writes.log"
 if grep -q 'overwrite-authorized-keys' "$CREATE/writes.log"; then
   echo "create-overwrote-authorized-keys"
@@ -102,18 +106,28 @@ import pathlib, sys
 from urllib.parse import unquote
 cfg = pathlib.Path(sys.argv[1]).read_text()
 intended = pathlib.Path(sys.argv[2]).read_text().strip()
-assert "cicustom: user=local:snippets/inf-ci-001-ci-01-user-data.yml" in cfg
+assert "ide2: local:iso/inf-ci-001-ci-01-seed.iso,media=cdrom" in cfg
+assert "cicustom:" not in cfg
 assert "ipconfig0: ip=10.92.3.89/24" in cfg
 sshkeys = ""
 for line in cfg.splitlines():
     if line.startswith("sshkeys:"):
         sshkeys = unquote(line.split(":", 1)[1].strip())
 assert sshkeys == intended
-snippet = pathlib.Path(sys.argv[1]).parents[2] / "vz/snippets/inf-ci-001-ci-01-user-data.yml"
-text = snippet.read_text()
+import tarfile
+seed = pathlib.Path(sys.argv[1]).parents[2] / "vz/template/iso/inf-ci-001-ci-01-seed.iso"
+with tarfile.open(seed, "r") as archive:
+    text = archive.extractfile("user-data").read().decode()
+    network = archive.extractfile("network-config").read().decode()
 assert "qemu-guest-agent" in text
 assert intended in text
-assert oct(snippet.stat().st_mode & 0o777) == "0o600"
+assert "name: root" in text
+assert "ssh_authorized_keys:" in text
+assert "\nssh_authorized_keys:\n" not in text
+assert "name: ubuntu" in text
+assert "rm -f /home/ubuntu/.ssh/authorized_keys" not in text
+assert "10.92.3.89" in network
+assert oct(seed.stat().st_mode & 0o777) == "0o600"
 print("effective-bootstrap-ok")
 PY
 echo "create-ok"

@@ -224,10 +224,13 @@ def verify_qemu_bootstrap(config_text, name, ip, cidr, intended_text):
     agent = cfg.get("agent", "")
     ide2 = cfg.get("ide2", "")
     sshkeys = decode_sshkeys(cfg.get("sshkeys", ""))
-    if "user=" not in cicustom:
-        fail("conflict: worker cloud-init user-data is not attached")
-    if "cloudinit" not in ide2:
-        fail("conflict: worker cloud-init drive is missing")
+    ciuser = cfg.get("ciuser", "")
+    if cicustom:
+        fail("conflict: worker cicustom snippets are not used for first boot")
+    if "inf-ci-001-ci-01-seed.iso" not in ide2:
+        fail("conflict: worker per-VM seed ISO is not attached")
+    if ciuser and ciuser != "root":
+        fail("conflict: worker cloud-init user is not root")
     if "enabled=1" not in agent and agent not in ("1", "enabled=1"):
         fail("conflict: worker QEMU guest agent is not enabled")
     if f"ip={ip}/{cidr}" not in cfg.get("ipconfig0", ""):
@@ -235,26 +238,73 @@ def verify_qemu_bootstrap(config_text, name, ip, cidr, intended_text):
     key_audit = audit_authorized_keys(sshkeys, intended_text)
     if not key_audit["intended_present"] or key_audit["key_count"] != 1:
         fail("conflict: worker sshkeys are not the intended homelab public key")
-    bound["cicustom"] = cicustom
+    bound["seed"] = ide2
     bound["state"] = "bootstrapped"
     return bound
 
 
-def cloudinit_authorized_keys(text):
-    keys = []
-    in_keys = False
+def cloudinit_user_access(text):
+    users = []
+    current = None
+    in_users = False
+    in_top_keys = False
+    in_user_keys = False
+    top_level_keys = []
+    disable_root = None
     for raw in text.splitlines():
-        if raw.strip() == "ssh_authorized_keys:":
-            in_keys = True
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
             continue
-        if in_keys:
-            stripped = raw.strip()
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0:
+            if current is not None:
+                users.append(current)
+                current = None
+            in_users = stripped == "users:"
+            in_top_keys = stripped == "ssh_authorized_keys:"
+            in_user_keys = False
+            if stripped.startswith("disable_root:"):
+                disable_root = stripped.split(":", 1)[1].strip().lower()
+            continue
+        if in_top_keys:
             if stripped.startswith("- "):
-                keys.append(stripped[2:].strip())
-                continue
-            if stripped and not raw.startswith((" ", "\t")):
-                in_keys = False
-    return keys
+                top_level_keys.append(stripped[2:].strip())
+            continue
+        if not in_users:
+            continue
+        if indent <= 2 and stripped.startswith("- "):
+            if current is not None:
+                users.append(current)
+            current = {"name": "", "keys": [], "default": False, "lock_passwd": ""}
+            rest = stripped[2:].strip()
+            in_user_keys = False
+            if rest == "default":
+                current["default"] = True
+                current["name"] = "default"
+            elif rest.startswith("name:"):
+                current["name"] = rest.split(":", 1)[1].strip()
+            continue
+        if current is None:
+            continue
+        if stripped.startswith("name:"):
+            current["name"] = stripped.split(":", 1)[1].strip()
+            in_user_keys = False
+        elif stripped.startswith("lock_passwd:"):
+            current["lock_passwd"] = stripped.split(":", 1)[1].strip().lower()
+            in_user_keys = False
+        elif stripped == "ssh_authorized_keys:":
+            in_user_keys = True
+        elif in_user_keys and stripped.startswith("- "):
+            current["keys"].append(stripped[2:].strip())
+        else:
+            in_user_keys = False
+    if current is not None:
+        users.append(current)
+    return {
+        "users": users,
+        "top_level_keys": top_level_keys,
+        "disable_root": disable_root,
+    }
 
 
 def verify_cloudinit_user(text, hostname, intended_text):
@@ -264,20 +314,43 @@ def verify_cloudinit_user(text, hostname, intended_text):
         fail("conflict: effective cloud-init user-data does not install qemu-guest-agent")
     if "PRIVATE" in text.upper():
         fail("conflict: cloud-init user-data included private material")
-    keys = cloudinit_authorized_keys(text)
+    access = cloudinit_user_access(text)
+    if access["disable_root"] not in ("false", "0", "no"):
+        fail("conflict: effective cloud-init user-data does not keep root login enabled")
+    if access["top_level_keys"]:
+        fail("conflict: effective cloud-init user-data authorizes the default user")
+    if any(user["default"] or user["name"] == "default" for user in access["users"]):
+        fail("conflict: effective cloud-init user-data creates the default user")
+    root_users = [user for user in access["users"] if user["name"] == "root"]
+    if len(root_users) != 1:
+        fail("conflict: effective cloud-init user-data is missing root ssh_authorized_keys")
+    extra_users = [
+        user["name"]
+        for user in access["users"]
+        if user["name"] not in ("root", "ubuntu")
+    ]
+    if extra_users:
+        fail("conflict: effective cloud-init user-data creates an unintended user")
+    ubuntu_users = [user for user in access["users"] if user["name"] == "ubuntu"]
+    if len(ubuntu_users) != 1 or ubuntu_users[0]["keys"] or ubuntu_users[0]["lock_passwd"] not in ("true", "1", "yes"):
+        fail("conflict: effective cloud-init user-data leaves the default ubuntu user usable")
+    keyed_users = [user["name"] for user in access["users"] if user["keys"] and user["name"] != "root"]
+    if keyed_users:
+        fail("conflict: effective cloud-init user-data authorizes a non-root user")
+    keys = root_users[0]["keys"]
     if not keys:
         fail("conflict: effective cloud-init user-data is missing root ssh_authorized_keys")
     audit = audit_authorized_keys("\n".join(keys) + "\n", intended_text)
     if not audit["intended_present"] or audit["key_count"] != 1:
         fail("conflict: effective cloud-init ssh_authorized_keys is not the intended homelab public key")
-    return {"state": "user-data-ok", "hostname": hostname, "ssh_authorized_keys": 1}
+    return {"state": "user-data-ok", "hostname": hostname, "ssh_authorized_keys": 1, "root_only": True}
 
 
 def verify_snippet_ownership(text):
-    parts = text.strip().split()
-    if len(parts) < 3:
+    line = text.strip()
+    if " " in line or line.count(":") != 2:
         fail("conflict: snippet ownership evidence is missing")
-    owner, group, mode = parts[0], parts[1], parts[2]
+    owner, group, mode = line.split(":")
     if owner != "root" or group != "root":
         fail("conflict: worker cloud-init snippet is not owned by root")
     if mode not in ("600", "0600"):
@@ -331,17 +404,23 @@ def self_test():
     qemu_boot = (
         "name: ci-01\n"
         "agent: enabled=1\n"
-        "ide2: truenas-proxmox:vm-214-cloudinit,media=cdrom\n"
+        "ide2: local:iso/inf-ci-001-ci-01-seed.iso,media=cdrom\n"
         "ipconfig0: ip=10.92.3.89/24,gw=10.92.3.1\n"
-        "cicustom: user=local:snippets/inf-ci-001-ci-01-user-data.yml\n"
+        "ciuser: root\n"
         "sshkeys: ssh-ed25519%20AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey%20homelab_root\n"
     )
     assert verify_qemu_bootstrap(qemu_boot, "ci-01", "10.92.3.89", "24", intended)["state"] == "bootstrapped"
     snippet = (
         "#cloud-config\n"
         "hostname: ci-01\n"
-        "ssh_authorized_keys:\n"
-        "  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n"
+        "disable_root: false\n"
+        "users:\n"
+        "  - name: root\n"
+        "    lock_passwd: true\n"
+        "    ssh_authorized_keys:\n"
+        "      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n"
+        "  - name: ubuntu\n"
+        "    lock_passwd: true\n"
         "packages:\n"
         "  - qemu-guest-agent\n"
     )
@@ -351,8 +430,12 @@ def self_test():
         "ssh_authorized_keys:\n"
         "  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n"
     )
+    default_user_snippet = snippet.replace(
+        "      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n",
+        "",
+    ) + "ssh_authorized_keys:\n  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n"
     assert verify_cloudinit_user(snippet, "ci-01", intended)["state"] == "user-data-ok"
-    assert verify_snippet_ownership("root root 600\n")["state"] == "snippet-owned"
+    assert verify_snippet_ownership("root:root:600\n")["state"] == "snippet-owned"
     assert verify_cloudinit_network("network:\n  ethernets:\n    eth0:\n      addresses: [10.92.3.89/24]\n", "10.92.3.89")["state"] == "network-ok"
     env = "\n".join(
         [
@@ -389,13 +472,15 @@ def self_test():
         lambda: audit_authorized_keys(intended + extra, intended),
         lambda: audit_authorized_keys("ssh-ed25519 AAA PRIVATE KEY\n", intended),
         lambda: intended_public_key(intended + extra),
-        lambda: verify_qemu_bootstrap(qemu_boot.replace("cicustom: user=local:snippets/inf-ci-001-ci-01-user-data.yml\n", ""), "ci-01", "10.92.3.89", "24", intended),
+        lambda: verify_qemu_bootstrap(qemu_boot.replace("ide2: local:iso/inf-ci-001-ci-01-seed.iso,media=cdrom\n", ""), "ci-01", "10.92.3.89", "24", intended),
         lambda: verify_qemu_bootstrap(qemu_boot.replace("10.92.3.89", "10.92.3.99"), "ci-01", "10.92.3.89", "24", intended),
         lambda: verify_cloudinit_user("#cloud-config\nhostname: ci-01\npackages:\n  - qemu-guest-agent\n", "ci-01", intended),
         lambda: verify_cloudinit_user(generated_dump, "ci-01", intended),
+        lambda: verify_cloudinit_user(default_user_snippet, "ci-01", intended),
         lambda: verify_cloudinit_user(snippet.replace("homelab_root", "other").replace("FixtureHomelabRootKey", "FixtureUnexpectedKey"), "ci-01", intended),
-        lambda: verify_snippet_ownership("cory cory 600\n"),
-        lambda: verify_snippet_ownership("root root 644\n"),
+        lambda: verify_snippet_ownership("cory:cory:600\n"),
+        lambda: verify_snippet_ownership("root:root:644\n"),
+        lambda: verify_snippet_ownership("root root 600\n"),
         lambda: verify_cloudinit_network("addresses: [10.92.3.99/24]\n", "10.92.3.89"),
         lambda: audit_env_keys(env + "\nWOODPECKER_GITHUB_SECRET=nope\n", allowed),
         lambda: audit_env_keys(env + "\nKUBECONFIG=/root/.kube/config\n", allowed),

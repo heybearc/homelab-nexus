@@ -3,8 +3,13 @@ hostname: {{ ci_worker_name }}
 manage_etc_hosts: true
 ssh_pwauth: false
 disable_root: false
-ssh_authorized_keys:
-  - {{ ci_worker_effective_pubkey }}
+users:
+  - name: root
+    lock_passwd: true
+    ssh_authorized_keys:
+      - {{ ci_worker_effective_pubkey }}
+  - name: ubuntu
+    lock_passwd: true
 package_update: true
 package_upgrade: true
 packages:

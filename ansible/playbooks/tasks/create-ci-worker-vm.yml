@@ -76,7 +76,7 @@
       ansible.builtin.copy:
         dest: "{{ woodpecker_fixture_dir }}/worker-create.json"
         mode: "0600"
-        content: "{{ {'type': 'qemu', 'vmid': ci_worker_vmid, 'name': ci_worker_name, 'node': ci_worker_node, 'ip': ci_worker_ip, 'storage': ci_worker_storage, 'image': ci_worker_cloudimg_file, 'sha256': ci_worker_cloudimg_sha256, 'sshkeys': 'homelab_root.pub', 'cicustom': 'user=local:snippets/inf-ci-001-ci-01-user-data.yml'} | to_nice_json }}"
+        content: "{{ {'type': 'qemu', 'vmid': ci_worker_vmid, 'name': ci_worker_name, 'node': ci_worker_node, 'ip': ci_worker_ip, 'storage': ci_worker_storage, 'image': ci_worker_cloudimg_file, 'sha256': ci_worker_cloudimg_sha256, 'sshkeys': 'homelab_root.pub', 'seed': 'local:iso/inf-ci-001-ci-01-seed.iso'} | to_nice_json }}"
 
 - name: Apply worker VM create
   when: not (woodpecker_validate | default(false) | bool)
@@ -120,20 +120,6 @@
               - "{{ ci_worker_cidr }}"
             stdin: "{{ ci_worker_existing_qm_config.stdout }}"
           changed_when: false
-
-        - name: Existing worker bootstrap data matches the planned guest
-          ansible.builtin.command:
-            argv:
-              - python3
-              - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
-              - verify-qemu-bootstrap
-              - "{{ ci_worker_name }}"
-              - "{{ ci_worker_ip }}"
-              - "{{ ci_worker_cidr }}"
-              - "{{ homelab_root_pubkey }}"
-            stdin: "{{ ci_worker_existing_qm_config.stdout }}"
-          changed_when: false
-          no_log: true
 
     - name: Download and verify the Ubuntu 26.04 cloud image
       ansible.builtin.command:
@@ -185,7 +171,6 @@
           unused="$(qm config {{ ci_worker_vmid }} | awk -F': ' '/^unused/{print $2; exit}')"
           test -n "$unused"
           qm set {{ ci_worker_vmid }} --scsi0 "${unused},iothread=1"
-          qm set {{ ci_worker_vmid }} --ide2 {{ ci_worker_storage }}:cloudinit
           qm set {{ ci_worker_vmid }} --boot order=scsi0
           qm set {{ ci_worker_vmid }} --ipconfig0 ip={{ ci_worker_ip }}/{{ ci_worker_cidr }},gw={{ ci_worker_gateway }}
           qm set {{ ci_worker_vmid }} --nameserver {{ woodpecker_nameserver }}
@@ -194,14 +179,56 @@
           qm resize {{ ci_worker_vmid }} scsi0 {{ ci_worker_disk }}G
       when: ci_worker_vm_exists.rc != 0
 
-    - name: Stage worker cloud-init and the intended public key
-      when: ci_worker_vm_exists.rc != 0
+    - name: Read worker Proxmox config before seed attach
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -F
+          - "{{ homelab_ssh_config }}"
+          - -o
+          - BatchMode=yes
+          - "{{ ci_worker_node }}"
+          - qm
+          - config
+          - "{{ ci_worker_vmid }}"
+      register: ci_worker_preseed_qm_config
+      changed_when: false
+
+    - name: Record the worker NIC MAC for the per-VM seed
+      ansible.builtin.set_fact:
+        ci_worker_mac: "{{ (ci_worker_preseed_qm_config.stdout | regex_findall('virtio=([0-9A-Fa-f:]{17})') | first | default('')) | lower }}"
+        ci_worker_seed_attached: "{{ 'inf-ci-001-ci-01-seed.iso' in ci_worker_preseed_qm_config.stdout }}"
+
+    - name: Worker NIC MAC is present before seed attach
+      ansible.builtin.assert:
+        that:
+          - ci_worker_mac | length == 17
+        fail_msg: "VM{{ ci_worker_vmid }} has no virtio MAC for the per-VM seed."
+
+    - name: Render worker seed metadata and network config
+      when: not (ci_worker_seed_attached | bool)
+      block:
+        - name: Render worker seed meta-data
+          ansible.builtin.template:
+            src: ../templates/ci-worker-meta-data.yml.j2
+            dest: "{{ woodpecker_work_dir }}/meta-data"
+            mode: "0600"
+        - name: Render worker seed network-config
+          ansible.builtin.template:
+            src: ../templates/ci-worker-network-config.yml.j2
+            dest: "{{ woodpecker_work_dir }}/network-config"
+            mode: "0600"
+
+    - name: Stage worker seed files and the intended public key
+      when: not (ci_worker_seed_attached | bool)
       ansible.builtin.shell: |
         set -euo pipefail
         remote_tmp="$(ssh -F {{ homelab_ssh_config }} -o BatchMode=yes {{ ci_worker_node }} mktemp -d /tmp/inf-ci-001.XXXXXX)"
         printf '%s\n' "$remote_tmp"
         scp -F {{ homelab_ssh_config }} -o BatchMode=yes \
           {{ woodpecker_work_dir }}/ci-01-user-data.yml \
+          {{ woodpecker_work_dir }}/meta-data \
+          {{ woodpecker_work_dir }}/network-config \
           {{ homelab_root_pubkey }} \
           {{ ci_worker_node }}:"$remote_tmp/"
       args:
@@ -211,12 +238,14 @@
       no_log: true
 
     - name: Record the owned worker node temp directory
-      when: ci_worker_vm_exists.rc != 0
+      when:
+        - not (ci_worker_seed_attached | bool)
+        - ci_worker_bootstrap_stage.stdout is defined
       ansible.builtin.set_fact:
         ci_worker_remote_tmp: "{{ ci_worker_bootstrap_stage.stdout_lines[0] | trim }}"
 
-    - name: Attach intended worker cloud-init and the homelab public key
-      when: ci_worker_vm_exists.rc != 0
+    - name: Attach the per-VM worker seed ISO and the homelab public key
+      when: not (ci_worker_seed_attached | bool)
       ansible.builtin.command:
         argv:
           - ssh
@@ -232,8 +261,6 @@
         stdin: |
           set -euo pipefail
           remote_tmp="$1"
-          mkdir -p /var/lib/vz/snippets
-          install -m 0600 "$remote_tmp/ci-01-user-data.yml" /var/lib/vz/snippets/inf-ci-001-ci-01-user-data.yml
           python3 - "$remote_tmp/homelab_root.pub" <<'PY'
           import pathlib, sys
           text = pathlib.Path(sys.argv[1]).read_text()
@@ -241,8 +268,12 @@
           if len(keys) != 1:
               raise SystemExit("conflict: intended homelab public key file must contain exactly one public key")
           PY
+          cd "$remote_tmp"
+          cp ci-01-user-data.yml user-data
+          genisoimage -quiet -output ci-01-seed.iso -volid cidata -joliet -rock user-data meta-data network-config
+          install -m 0600 ci-01-seed.iso /var/lib/vz/template/iso/inf-ci-001-ci-01-seed.iso
           qm set {{ ci_worker_vmid }} --sshkeys "$remote_tmp/homelab_root.pub"
-          qm set {{ ci_worker_vmid }} --cicustom user=local:snippets/inf-ci-001-ci-01-user-data.yml
+          qm set {{ ci_worker_vmid }} --ide2 local:iso/inf-ci-001-ci-01-seed.iso,media=cdrom
       changed_when: true
 
     - name: Read worker Proxmox config after bootstrap attach
@@ -274,7 +305,7 @@
       changed_when: false
       no_log: true
 
-    - name: Read the attached worker cloud-init snippet
+    - name: Read the attached worker seed user-data
       ansible.builtin.command:
         argv:
           - ssh
@@ -283,13 +314,17 @@
           - -o
           - BatchMode=yes
           - "{{ ci_worker_node }}"
-          - cat
-          - /var/lib/vz/snippets/inf-ci-001-ci-01-user-data.yml
+          - isoinfo
+          - -R
+          - -i
+          - /var/lib/vz/template/iso/inf-ci-001-ci-01-seed.iso
+          - -x
+          - /user-data
       register: ci_worker_cloudinit_user
       changed_when: false
       no_log: true
 
-    - name: Effective worker snippet installs the guest agent and intended key
+    - name: Effective worker seed installs the guest agent and intended key
       ansible.builtin.command:
         argv:
           - python3
@@ -301,7 +336,7 @@
       changed_when: false
       no_log: true
 
-    - name: Read worker cloud-init snippet ownership
+    - name: Read worker seed ISO ownership
       ansible.builtin.command:
         argv:
           - ssh
@@ -312,12 +347,12 @@
           - "{{ ci_worker_node }}"
           - stat
           - -c
-          - "%U %G %a"
-          - /var/lib/vz/snippets/inf-ci-001-ci-01-user-data.yml
+          - "%U:%G:%a"
+          - /var/lib/vz/template/iso/inf-ci-001-ci-01-seed.iso
       register: ci_worker_snippet_ownership
       changed_when: false
 
-    - name: Worker cloud-init snippet is root-owned and mode 0600
+    - name: Worker seed ISO is root-owned and mode 0600
       ansible.builtin.command:
         argv:
           - python3
@@ -326,7 +361,7 @@
         stdin: "{{ ci_worker_snippet_ownership.stdout }}"
       changed_when: false
 
-    - name: Read effective worker cloud-init network data
+    - name: Read effective worker seed network data
       ansible.builtin.command:
         argv:
           - ssh
@@ -335,15 +370,16 @@
           - -o
           - BatchMode=yes
           - "{{ ci_worker_node }}"
-          - qm
-          - cloudinit
-          - dump
-          - "{{ ci_worker_vmid }}"
-          - network
+          - isoinfo
+          - -R
+          - -i
+          - /var/lib/vz/template/iso/inf-ci-001-ci-01-seed.iso
+          - -x
+          - /network-config
       register: ci_worker_cloudinit_network
       changed_when: false
 
-    - name: Effective worker cloud-init network carries the planned IP
+    - name: Effective worker seed network carries the planned IP
       ansible.builtin.command:
         argv:
           - python3
@@ -370,7 +406,6 @@
           if [ "$status" != "running" ]; then
             qm start {{ ci_worker_vmid }}
           fi
-      when: ci_worker_vm_exists.rc != 0
 
     - name: Wait for worker QEMU guest agent
       ansible.builtin.command:
@@ -393,9 +428,7 @@
       changed_when: false
 
     - name: Remove the owned worker node temp directory
-      when:
-        - ci_worker_vm_exists.rc != 0
-        - ci_worker_remote_tmp is defined
+      when: ci_worker_remote_tmp is defined
       ansible.builtin.command:
         argv:
           - ssh

@@ -69,11 +69,30 @@ if grep -q 'pct push .*authorized_keys' "$CREATE_LXC"; then
   echo "controller-still-pushes-authorized-keys"
   exit 1
 fi
-grep -q 'cicustom' "$CREATE_WORKER"
+grep -q 'inf-ci-001-ci-01-seed.iso' "$CREATE_WORKER"
 grep -q 'homelab_root_pubkey' "$CREATE_WORKER"
 grep -q 'ssh_authorized_keys' "$ROOT/ansible/playbooks/templates/ci-worker-cloud-init.yml.j2"
+grep -q 'name: root' "$ROOT/ansible/playbooks/templates/ci-worker-cloud-init.yml.j2"
+grep -q 'name: ubuntu' "$ROOT/ansible/playbooks/templates/ci-worker-cloud-init.yml.j2"
+if grep -q '^ssh_authorized_keys:' "$ROOT/ansible/playbooks/templates/ci-worker-cloud-init.yml.j2"; then
+  echo "worker-cloud-init-authorizes-default-user"
+  exit 1
+fi
+if grep -q 'rm -f /home/ubuntu/.ssh/authorized_keys' "$ROOT/ansible/playbooks/templates/ci-worker-cloud-init.yml.j2"; then
+  echo "worker-cloud-init-deletes-ubuntu-authorized-keys"
+  exit 1
+fi
+if grep -q 'cicustom' "$CREATE_WORKER"; then
+  echo "worker-still-uses-cicustom-snippets"
+  exit 1
+fi
 grep -q 'verify-snippet-ownership' "$CREATE_WORKER"
-grep -q '/var/lib/vz/snippets/inf-ci-001-ci-01-user-data.yml' "$CREATE_WORKER"
+grep -q '%U:%G:%a' "$CREATE_WORKER"
+if grep -q '%U %G %a' "$CREATE_WORKER"; then
+  echo "worker-stat-format-splits-on-remote-shell"
+  exit 1
+fi
+grep -q '/var/lib/vz/template/iso/inf-ci-001-ci-01-seed.iso' "$CREATE_WORKER"
 if grep -q 'qm cloudinit dump.*user' "$CREATE_WORKER"; then
   echo "worker-still-trusts-generated-cloudinit-dump"
   exit 1

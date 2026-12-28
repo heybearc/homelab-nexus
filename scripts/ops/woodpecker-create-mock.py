@@ -92,13 +92,9 @@ def ssh_main(argv):
     remapped = [remap_text(item) for item in remote]
     env = os.environ.copy()
     env["PATH"] = os.environ["WOODPECKER_MOCK_BIN"] + os.pathsep + env.get("PATH", "")
-    if len(remapped) == 1:
-        proc = subprocess.run(["bash", "-c", remapped[0]], input=stdin, env=env)
-        return proc.returncode
-    if remapped[0] == "test":
-        proc = subprocess.run(remapped, env=env)
-        return proc.returncode
-    proc = subprocess.run(remapped, input=stdin, env=env)
+    # OpenSSH joins remote argv with spaces and the login shell reparses it.
+    remote_command = remapped[0] if len(remapped) == 1 else " ".join(remapped)
+    proc = subprocess.run(["bash", "-c", remote_command], input=stdin, env=env)
     return proc.returncode
 
 
@@ -227,12 +223,18 @@ def qm_main(argv):
         return 0
     if cmd == "create":
         vmid = args[1]
-        data = {"name": "ci-01", "agent": "enabled=1"}
+        data = {
+            "name": "ci-01",
+            "agent": "enabled=1",
+            "net0": "virtio=02:00:00:00:00:89,bridge=vmbr0923",
+        }
         for idx, item in enumerate(args):
             if item == "--name" and idx + 1 < len(args):
                 data["name"] = args[idx + 1]
             if item == "--agent" and idx + 1 < len(args):
                 data["agent"] = args[idx + 1]
+            if item == "--net0" and idx + 1 < len(args):
+                data["net0"] = "virtio=02:00:00:00:00:89,bridge=vmbr0923"
         write_conf(qemu_conf(vmid), data)
         log_write(f"qm create {vmid}")
         return 0
@@ -301,7 +303,7 @@ def qm_main(argv):
         data = parse_conf(qemu_conf(vmid))
         if data.get("status") != "running":
             return 1
-        if "user=local:snippets/" not in data.get("cicustom", ""):
+        if "inf-ci-001-ci-01-seed.iso" not in data.get("ide2", ""):
             return 1
         return 0
     print(f"unsupported qm {' '.join(args)}", file=sys.stderr)
@@ -335,6 +337,58 @@ def tool_main(name, argv):
         proc = subprocess.run([real, *argv[1:]])
         return proc.returncode
     if name == "sha256sum":
+        return 0
+    if name == "genisoimage":
+        output = None
+        sources = []
+        args = argv[1:]
+        idx = 0
+        while idx < len(args):
+            if args[idx] in ("-output", "-volid", "-V") and idx + 1 < len(args):
+                if args[idx] == "-output":
+                    output = args[idx + 1]
+                idx += 2
+                continue
+            if args[idx].startswith("-"):
+                idx += 1
+                continue
+            sources.append(args[idx])
+            idx += 1
+        if not output:
+            return 2
+        dest = Path(remap_text(output))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        import tarfile
+
+        with tarfile.open(dest, "w") as archive:
+            for source in sources:
+                archive.add(source, arcname=Path(source).name)
+        log_write(f"genisoimage {dest}")
+        return 0
+    if name == "isoinfo":
+        iso = None
+        extract = None
+        args = argv[1:]
+        idx = 0
+        while idx < len(args):
+            if args[idx] == "-i" and idx + 1 < len(args):
+                iso = args[idx + 1]
+                idx += 2
+                continue
+            if args[idx] == "-x" and idx + 1 < len(args):
+                extract = args[idx + 1].lstrip("/")
+                idx += 2
+                continue
+            idx += 1
+        if not iso or not extract:
+            return 2
+        import tarfile
+
+        with tarfile.open(remap_text(iso), "r") as archive:
+            member = archive.extractfile(extract)
+            if member is None:
+                return 2
+            sys.stdout.buffer.write(member.read())
         return 0
     if name == "install":
         # install -m 0600 src dest

@@ -1,0 +1,15 @@
+version: 2
+ethernets:
+  net0:
+    match:
+      macaddress: "{{ ci_worker_mac }}"
+    set-name: eth0
+    addresses:
+      - {{ ci_worker_ip }}/{{ ci_worker_cidr }}
+    gateway4: {{ ci_worker_gateway }}
+    nameservers:
+      addresses:
+        - {{ woodpecker_nameserver }}
+        - {{ woodpecker_nameserver_secondary }}
+      search:
+        - {{ woodpecker_searchdomain }}

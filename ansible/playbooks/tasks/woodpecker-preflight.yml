@@ -353,6 +353,34 @@
     content: "{{ {'line': woodpecker_pbs_line, 'avail_kib': woodpecker_pbs_avail_kib, 'planned_kib': woodpecker_pbs_planned_kib, 'existing_job': woodpecker_pbs_job_meta} | to_nice_json }}"
   when: woodpecker_validate | default(false) | bool
 
+- name: Confirm remote stat format and per-VM seed ISO support
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ownership="$(ssh -F {{ homelab_ssh_config }} -o BatchMode=yes {{ ci_worker_node }} stat -c %U:%G:%a /etc/hostname)"
+    test "$ownership" = "root:root:644" -o "$ownership" = "root:root:0644"
+    ssh -F {{ homelab_ssh_config }} -o BatchMode=yes {{ ci_worker_node }} bash -s <<'EOS'
+    set -euo pipefail
+    command -v genisoimage >/dev/null
+    command -v isoinfo >/dev/null
+    perl -MPVE::Storage -MPVE::Storage::Common -e '
+    my $cfg = PVE::Storage::config();
+    my $scfg = PVE::Storage::storage_config($cfg, "local");
+    die "local iso content is not enabled\n" unless PVE::Storage::Common::content_allows($scfg->{content}, "iso");
+    print "seed-iso-ok\n";
+    '
+    EOS
+  args:
+    executable: /bin/bash
+  register: woodpecker_seed_preflight
+  changed_when: false
+  check_mode: false
+
+- name: Per-VM seed ISO support and remote stat format are usable
+  ansible.builtin.assert:
+    that:
+      - "'seed-iso-ok' in woodpecker_seed_preflight.stdout"
+    fail_msg: "Worker node cannot build a per-VM seed ISO on supported local ISO storage."
+
 - name: Preflight summary
   ansible.builtin.debug:
     msg:
