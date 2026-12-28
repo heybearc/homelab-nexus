@@ -140,7 +140,18 @@
     - name: Hold controller stack until GitHub OAuth is approved
       ansible.builtin.debug:
         msg: "Controller stack stays down while GitHub OAuth is held. WOODPECKER_GITHUB=false cannot start Woodpecker 3.21."
-      when: not (woodpecker_github_oauth | bool and woodpecker_github_client | length > 0 and woodpecker_github_secret | length > 0)
+      when: not (woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0)
+
+    - name: Copy controller compose and keep the stack stopped without forge credentials
+      ansible.builtin.shell: |
+        set -euo pipefail
+        scp -F {{ homelab_ssh_config }} /tmp/woodpecker-server-compose.yml /tmp/woodpecker-server.env {{ woodpecker_node }}:/tmp/
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct push {{ woodpecker_ctid }} /tmp/woodpecker-server-compose.yml /opt/woodpecker/docker-compose.yml && pct push {{ woodpecker_ctid }} /tmp/woodpecker-server.env /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- chmod 600 /opt/woodpecker/.env && pct exec {{ woodpecker_ctid }} -- bash -c 'cd /opt/woodpecker && docker compose pull && docker compose create && docker compose stop && test -z \"\$(docker ps -q --filter name=woodpecker-server)\" && test -z \"\$(docker ps -q --filter name=woodpecker-postgres)\" && echo controller-held-stopped' && rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml"
+        rm -f /tmp/woodpecker-server.env /tmp/woodpecker-server-compose.yml
+      args:
+        executable: /bin/bash
+      no_log: true
+      when: not (woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0)
 
     - name: Copy compose into the controller and start it
       ansible.builtin.shell: |
@@ -151,7 +162,7 @@
       args:
         executable: /bin/bash
       no_log: true
-      when: woodpecker_github_oauth | bool and woodpecker_github_client | length > 0 and woodpecker_github_secret | length > 0
+      when: woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0
 
     - name: Confirm effective controller listeners after start
       ansible.builtin.shell: |
@@ -167,4 +178,4 @@
       args:
         executable: /bin/bash
       changed_when: false
-      when: woodpecker_github_oauth | bool and woodpecker_github_client | length > 0 and woodpecker_github_secret | length > 0
+      when: woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0

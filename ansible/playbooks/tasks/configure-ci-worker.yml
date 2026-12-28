@@ -97,18 +97,29 @@
     - name: Hold worker agent until GitHub OAuth is approved
       ansible.builtin.debug:
         msg: "Worker agent stays down while GitHub OAuth is held."
-      when: not (woodpecker_github_oauth | bool)
+      when: not (woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0)
+
+    - name: Copy worker compose and keep the agent stopped without forge credentials
+      ansible.builtin.shell: |
+        set -euo pipefail
+        scp -i {{ homelab_root_key }} -o BatchMode=yes /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env root@{{ ci_worker_ip }}:/opt/woodpecker-agent/
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mkdir -p /opt/woodpecker-agent/config && mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose create && docker compose stop && running=\$(docker ps -q --filter name=woodpecker-agent) && test -z \"\$running\" && echo worker-held-stopped"
+        rm -f /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env
+      args:
+        executable: /bin/bash
+      no_log: true
+      when: not (woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0)
 
     - name: Start the worker agent
       ansible.builtin.shell: |
         set -euo pipefail
         scp -i {{ homelab_root_key }} -o BatchMode=yes /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env root@{{ ci_worker_ip }}:/opt/woodpecker-agent/
-        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose up -d"
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "mkdir -p /opt/woodpecker-agent/config && mv /opt/woodpecker-agent/woodpecker-agent-compose.yml /opt/woodpecker-agent/docker-compose.yml && mv /opt/woodpecker-agent/woodpecker-agent.env /opt/woodpecker-agent/.env && chmod 600 /opt/woodpecker-agent/.env && cd /opt/woodpecker-agent && docker compose pull && docker compose up -d"
         rm -f /tmp/woodpecker-agent-compose.yml /tmp/woodpecker-agent.env
       args:
         executable: /bin/bash
       no_log: true
-      when: woodpecker_github_oauth | bool
+      when: woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0
 
     - name: Confirm effective worker listeners after start
       ansible.builtin.shell: |
@@ -123,4 +134,4 @@
       args:
         executable: /bin/bash
       changed_when: false
-      when: woodpecker_github_oauth | bool
+      when: woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0

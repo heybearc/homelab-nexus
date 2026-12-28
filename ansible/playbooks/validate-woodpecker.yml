@@ -36,6 +36,95 @@
         state: directory
         mode: "0700"
 
+    - name: Guest identity self-test accepts owned guests and refuses conflicts
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-identity.py"
+          - --self-test
+      register: woodpecker_identity_self_test
+      changed_when: false
+
+    - name: Guest identity self-test passed
+      ansible.builtin.assert:
+        that:
+          - woodpecker_identity_self_test.rc == 0
+          - "'guest-identity-self-test-ok' in woodpecker_identity_self_test.stdout"
+
+    - name: Mock owned guests are accepted for rerun
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-identity.py"
+          - "{{ [{'vmid': woodpecker_ctid | int, 'name': woodpecker_name, 'type': woodpecker_guest_type, 'node': woodpecker_node}, {'vmid': ci_worker_vmid | int, 'name': ci_worker_name, 'type': ci_worker_guest_type, 'node': ci_worker_node}] | to_json }}"
+        stdin: "{{ [{'vmid': 213, 'name': 'woodpecker-01', 'type': 'lxc', 'node': 'prox2'}, {'vmid': 214, 'name': 'ci-01', 'type': 'qemu', 'node': 'prox3'}, {'vmid': 115, 'name': 'qa-01', 'type': 'lxc', 'node': 'prox2'}] | to_json }}"
+      register: woodpecker_owned_rerun
+      changed_when: false
+
+    - name: Owned rerun classification is exact
+      ansible.builtin.assert:
+        that:
+          - woodpecker_owned_rerun.rc == 0
+          - (woodpecker_owned_rerun.stdout | from_json)[0].state == 'owned'
+          - (woodpecker_owned_rerun.stdout | from_json)[1].state == 'owned'
+
+    - name: Conflicting controller ID is refused
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-identity.py"
+          - "{{ [{'vmid': woodpecker_ctid | int, 'name': woodpecker_name, 'type': woodpecker_guest_type, 'node': woodpecker_node}, {'vmid': ci_worker_vmid | int, 'name': ci_worker_name, 'type': ci_worker_guest_type, 'node': ci_worker_node}] | to_json }}"
+        stdin: "{{ [{'vmid': 213, 'name': 'other-guest', 'type': 'lxc', 'node': 'prox2'}] | to_json }}"
+      register: woodpecker_conflict_id
+      changed_when: false
+      failed_when: false
+
+    - name: Conflicting ID refusal is fail-closed
+      ansible.builtin.assert:
+        that:
+          - woodpecker_conflict_id.rc == 2
+          - "'conflict:' in (woodpecker_conflict_id.stderr | default('')) or 'conflict:' in (woodpecker_conflict_id.stdout | default(''))"
+
+    - name: Private-only apply flags stay false
+      ansible.builtin.assert:
+        that:
+          - not (woodpecker_provision | bool)
+          - not (woodpecker_publish_edge | bool)
+          - not (woodpecker_github_oauth | bool)
+          - not (woodpecker_enroll_monitoring | bool)
+        fail_msg: "Validation requires private-only flags."
+
+    - name: Hold path keeps controller and worker stopped
+      ansible.builtin.shell: |
+        set -euo pipefail
+        controller="{{ playbook_dir }}/tasks/configure-woodpecker-controller.yml"
+        worker="{{ playbook_dir }}/tasks/configure-ci-worker.yml"
+        grep -q 'docker compose create && docker compose stop' "$controller"
+        grep -q 'docker compose create && docker compose stop' "$worker"
+        grep -q 'controller-held-stopped' "$controller"
+        grep -q 'worker-held-stopped' "$worker"
+        python3 - "$controller" "$worker" <<'PY'
+        import sys
+        controller, worker = open(sys.argv[1]).read(), open(sys.argv[2]).read()
+        hold_c = controller.split('Copy controller compose and keep the stack stopped without forge credentials', 1)[1]
+        hold_c = hold_c.split('Copy compose into the controller and start it', 1)[0]
+        hold_w = worker.split('Copy worker compose and keep the agent stopped without forge credentials', 1)[1]
+        hold_w = hold_w.split('Start the worker agent', 1)[0]
+        if 'docker compose up' in hold_c or 'docker compose up' in hold_w:
+            raise SystemExit('hold path starts a Woodpecker service')
+        print('both-services-held-stopped')
+        PY
+      args:
+        executable: /bin/bash
+      register: woodpecker_hold_path
+      changed_when: false
+
+    - name: Hold path assertion passed
+      ansible.builtin.assert:
+        that:
+          - woodpecker_hold_path.rc == 0
+          - "'both-services-held-stopped' in woodpecker_hold_path.stdout"
+
     - name: Preflight capacity, IPAM, VMID, DNS, proxy, and PBS
       ansible.builtin.include_tasks: tasks/woodpecker-preflight.yml
 

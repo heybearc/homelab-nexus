@@ -65,6 +65,7 @@
         echo "$cfg" | awk -F': ' '/^name:/{print $2}' | grep -qx '{{ ci_worker_name }}'
         echo "$cfg" | grep -q '^scsi0:'
         echo "$cfg" | grep -q '^ide2:.*cloudinit'
+        echo "$cfg" | grep -F 'ip={{ ci_worker_ip }}/{{ ci_worker_cidr }}'
         EOF
       args:
         executable: /bin/bash

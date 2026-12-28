@@ -34,28 +34,31 @@
     woodpecker_used_vmids: "{{ woodpecker_cluster_vms.stdout | from_json | map(attribute='vmid') | map('int') | list }}"
     woodpecker_used_names: "{{ woodpecker_cluster_vms.stdout | from_json | map(attribute='name') | list }}"
 
-- name: Controller VMID is free or already woodpecker-01
-  ansible.builtin.assert:
-    that:
-      - >-
-        (woodpecker_ctid | int) not in woodpecker_used_vmids
-        or woodpecker_name in woodpecker_used_names
-    fail_msg: "CTID {{ woodpecker_ctid }} is already used by another guest."
+- name: Classify planned guests as free, owned, or conflicting
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ playbook_dir }}/files/woodpecker-guest-identity.py"
+      - "{{ [{'vmid': woodpecker_ctid | int, 'name': woodpecker_name, 'type': woodpecker_guest_type, 'node': woodpecker_node}, {'vmid': ci_worker_vmid | int, 'name': ci_worker_name, 'type': ci_worker_guest_type, 'node': ci_worker_node}] | to_json }}"
+    stdin: "{{ woodpecker_cluster_vms.stdout }}"
+  register: woodpecker_guest_identity
+  changed_when: false
+  check_mode: false
 
-- name: Worker VMID is free or already ci-01
-  ansible.builtin.assert:
-    that:
-      - >-
-        (ci_worker_vmid | int) not in woodpecker_used_vmids
-        or ci_worker_name in woodpecker_used_names
-    fail_msg: "VMID {{ ci_worker_vmid }} is already used by another guest."
+- name: Record guest identity classification
+  ansible.builtin.set_fact:
+    woodpecker_guest_identity_rows: "{{ woodpecker_guest_identity.stdout | from_json }}"
 
-- name: Guest names are unused or already ours
+- name: Planned guests are free or already owned
   ansible.builtin.assert:
     that:
-      - woodpecker_name not in woodpecker_used_names or (woodpecker_ctid | int) in woodpecker_used_vmids
-      - ci_worker_name not in woodpecker_used_names or (ci_worker_vmid | int) in woodpecker_used_vmids
-    fail_msg: "woodpecker-01 or ci-01 already exists under a different VMID."
+      - woodpecker_guest_identity.rc == 0
+      - woodpecker_guest_identity_rows | length == 2
+      - woodpecker_guest_identity_rows[0].name == woodpecker_name
+      - woodpecker_guest_identity_rows[1].name == ci_worker_name
+      - woodpecker_guest_identity_rows[0].state in ['free', 'owned']
+      - woodpecker_guest_identity_rows[1].state in ['free', 'owned']
+    fail_msg: "CT{{ woodpecker_ctid }} or VM{{ ci_worker_vmid }} conflicts with an existing guest."
 
 - name: Read node memory
   ansible.builtin.shell: |

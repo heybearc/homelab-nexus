@@ -40,15 +40,16 @@
   when: not (woodpecker_validate | default(false) | bool)
   block:
     - name: Existing controller CT must already be woodpecker-01
-      ansible.builtin.command:
-        argv:
-          - ssh
-          - -F
-          - "{{ homelab_ssh_config }}"
-          - "{{ woodpecker_node }}"
-          - bash
-          - -c
-          - "test \"$(pct config {{ woodpecker_ctid }} | awk -F': ' '/^hostname:/{print $2}')\" = '{{ woodpecker_name }}'"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "bash -s" <<'EOF'
+        set -euo pipefail
+        cfg="$(pct config {{ woodpecker_ctid }})"
+        echo "$cfg" | awk -F': ' '/^hostname:/{print $2}' | grep -qx '{{ woodpecker_name }}'
+        echo "$cfg" | grep -F 'ip={{ woodpecker_ip }}/{{ woodpecker_cidr }}'
+        EOF
+      args:
+        executable: /bin/bash
       when: woodpecker_ct_exists.rc == 0
       changed_when: false
 

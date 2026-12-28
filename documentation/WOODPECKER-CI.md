@@ -42,7 +42,58 @@ TLS: NPM Let's Encrypt on the existing edge.
 - Do not create a GitHub OAuth app or webhook until identity review.
 - Worker has no deploy credentials, kubeconfig, or app `.env` files.
 - `WOODPECKER_GITHUB` stays false until OAuth client values exist in `ansible/secrets/woodpecker.env`.
+- Private provision copies compose files and leaves the controller and worker stopped. Woodpecker 3.21 exits with `forge not configured` when GitHub is off, and `restart: unless-stopped` would otherwise loop.
 - Do not add Woodpecker pipelines to fleet app repos while CI-off remains in force.
+
+## Image provenance
+
+Pinned index digests, verified 2026-12-28:
+
+- server `woodpeckerci/woodpecker-server:v3.21.0@sha256:54000bd06b022dcac0b8fd987072c43766ed10b7643cf25ad9ff70af51196f08` reports `3.21.0`
+- agent `woodpeckerci/woodpecker-agent:v3.21.0@sha256:9cf65859a977c20b44f27d4a1d69a5d1fcb2dfae21d2f6a08711f2b3cfac4e72`
+
+The official agent image is built from `v3.21.0` commit `ba33b167d0`. Its Makefile sets `VERSION=next-<sha10>` when `CI_COMMIT_TAG` is empty, so the agent binary reports `next-ba33b167d0`. That string is the pinned image, not a different release.
+
+The planned worker backend is Docker: `WOODPECKER_BACKEND=docker` plus `/var/run/docker.sock` on dedicated VM `ci-01`. The 2026-12-28 controller rehearsal extracted the pinned agent binary, left the host Docker socket unmounted, and set `WOODPECKER_BACKEND=local`. That proved controller dispatch. It did not prove the planned Docker backend.
+
+Docker-backend dispatch needs a Docker daemon. A nested daemon without the host socket requires privileged DinD, which this review will not use. Verify controller dispatch on `ci-01` after the worker exists, with the agent talking only to that VM's Docker socket.
+
+## First apply (held)
+
+This is the private provisioning path. It does not publish `https://ci.cloudigan.net`.
+
+```bash
+cd ansible
+# source the original lab .env; do not copy secrets into this clone
+ansible-playbook playbooks/check-woodpecker.yml
+ansible-playbook playbooks/deploy-woodpecker.yml --check --diff
+ansible-playbook playbooks/deploy-woodpecker.yml -e woodpecker_provision=true
+```
+
+Leave `woodpecker_publish_edge`, `woodpecker_github_oauth`, and `woodpecker_enroll_monitoring` false.
+
+Expected result:
+
+- CT213 `woodpecker-01` on prox2 and VM214 `ci-01` on prox3 exist, or a rerun reuses those owned guests
+- conflicting IDs or names fail closed
+- compose files are present; `woodpecker-server`, `woodpecker-postgres`, and `woodpecker-agent` stay stopped
+- no restart loop, no public DNS, no NPM host, no GitHub OAuth app
+- qa-01 CT115 and DevAscent CT211/CT212 stay untouched
+
+Rerun is allowed only when CT213 is already `woodpecker-01` LXC on prox2 and VM214 is already `ci-01` QEMU on prox3.
+
+## Verification after first apply
+
+- `pct config 213` hostname `woodpecker-01`, IP `10.92.3.88`
+- `qm config 214` name `ci-01`, IP `10.92.3.89`
+- controller and worker: `docker ps` shows no Woodpecker containers; `docker ps -a` shows Created or Exited, not Restarting
+- `dig +short ci.cloudigan.net A @1.1.1.1` is empty
+- Technitium and NPM have no `ci.cloudigan.net` host
+- CT115, CT211, and CT212 remain running
+
+## Rollback before first backup
+
+Destroy CT213 and VM214, remove the NetBox rows, and leave DNS/NPM untouched. Do not touch CT115 or DevAscent.
 
 ## Playbooks
 
@@ -73,6 +124,7 @@ Apply flags, all default false:
 - Monitoring: node_exporter on both guests; Uptime Kuma watches `https://ci.cloudigan.net` only.
 - Rollback before first backup: destroy CT213 and VM214, remove NetBox rows, leave DNS/NPM untouched if they were never published.
 - Rollback after publish: disable the NPM host, remove Technitium and Wix `ci.cloudigan.net`, then destroy the guests.
+- First apply does not publish DNS or NPM, so rollback stays on the pre-backup path.
 
 ## Smoke pipeline
 

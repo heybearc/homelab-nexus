@@ -115,9 +115,37 @@
         msg: "Edge publish held. Split DNS, public DNS, NPM, and TLS were not changed."
       when: not (woodpecker_publish_edge | bool)
 
+    - name: Confirm provisioned stacks stay stopped without forge credentials
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ssh -F {{ homelab_ssh_config }} {{ woodpecker_node }} "pct exec {{ woodpecker_ctid }} -- bash -c '
+          test -z \"\$(docker ps -q --filter name=woodpecker-server)\"
+          test -z \"\$(docker ps -q --filter name=woodpecker-postgres)\"
+          restarting=\$(docker ps -a --filter name=woodpecker-server --format \"{{.Status}}\")
+          echo \"controller-status=\$restarting\"
+          echo \"\$restarting\" | grep -vq Restarting
+        '"
+        ssh -i {{ homelab_root_key }} -o BatchMode=yes root@{{ ci_worker_ip }} "bash -c '
+          running=\$(docker ps -q --filter name=woodpecker-agent)
+          test -z \"\$running\"
+          restarting=\$(docker ps -a --filter name=woodpecker-agent --format \"{{.Status}}\")
+          echo \"worker-status=\$restarting\"
+          echo \"\$restarting\" | grep -vq Restarting
+        '"
+        public_dns=\$(dig +short {{ woodpecker_domain }} A @1.1.1.1 | tr -d \"[:space:]\")
+        test -z \"\$public_dns\"
+        echo provision-held-stacks-stopped
+      args:
+        executable: /bin/bash
+      changed_when: false
+      when:
+        - woodpecker_provision | bool
+        - not (woodpecker_validate | bool)
+        - not (woodpecker_github_oauth | bool and woodpecker_github_client | default('') | length > 0 and woodpecker_github_secret | default('') | length > 0)
+
     - name: Hold GitHub OAuth
       ansible.builtin.debug:
-        msg: "GitHub OAuth app and webhook grant are held for review. WOODPECKER_GITHUB stays false and the server stack stays down until client values exist."
+        msg: "GitHub OAuth app and webhook grant are held for review. WOODPECKER_GITHUB stays false and the server and worker stay stopped until client values exist."
       when: not (woodpecker_github_oauth | bool)
 
     - name: Hold monitoring enrollment
