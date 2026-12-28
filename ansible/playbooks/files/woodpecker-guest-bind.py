@@ -112,16 +112,40 @@ def public_host_key_line(ip, pubkey_text):
     return f"{ip} {parts[0]} {parts[1]}"
 
 
+def guest_exec_payload(payload):
+    if not isinstance(payload, str):
+        return payload
+    text = payload.strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end < start:
+        fail("conflict: guest exec returned no SSH host public key")
+    return json.loads(text[start : end + 1])
+
+
+def decode_guest_exec_out(raw):
+    text = raw if isinstance(raw, str) else ""
+    stripped = text.strip()
+    if stripped.startswith("ssh-") or stripped.startswith("ecdsa-") or stripped.startswith("sk-"):
+        return text if text.endswith("\n") else text + "\n"
+    import base64
+
+    padded = stripped + ("=" * ((4 - len(stripped) % 4) % 4))
+    try:
+        decoded = base64.b64decode(padded, validate=False).decode("utf-8", "replace")
+    except Exception:
+        fail("conflict: guest SSH host public key is missing or malformed")
+    return decoded
+
+
 def guest_exec_stdout(payload):
-    data = json.loads(payload) if isinstance(payload, str) else payload
+    data = guest_exec_payload(payload)
     if int(data.get("exitcode", 1)) != 0:
         fail("conflict: guest exec for SSH host key failed")
     encoded = data.get("out-data") or ""
     if not encoded:
         fail("conflict: guest exec returned no SSH host public key")
-    import base64
-
-    text = base64.b64decode(encoded).decode("utf-8", "replace")
+    text = decode_guest_exec_out(encoded)
     if "PRIVATE" in text.upper():
         fail("conflict: guest exec returned private key material")
     return text
@@ -191,6 +215,16 @@ def audit_authorized_keys(text, intended_text):
         "intended_present": intended in found,
         "key_count": len(found),
     }
+
+
+def audit_no_authorized_keys(text):
+    found = 0
+    for raw in text.splitlines():
+        if parse_public_key_line(raw):
+            found += 1
+    if found:
+        fail(f"conflict: unexpected guest authorized keys: {found}")
+    return {"state": "clean", "key_count": 0}
 
 
 def merge_authorized_keys(text, intended_text):
@@ -392,6 +426,16 @@ def self_test():
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHostKeyMaterial root@ci-01\n",
     )
     assert known.startswith("10.92.3.89 ssh-ed25519 ")
+    import base64
+
+    host_line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHostKeyMaterial root@ci-01\n"
+    host_plain = json.dumps({"exitcode": 0, "exited": 1, "out-data": host_line})
+    host_b64 = json.dumps(
+        {"exitcode": 0, "out-data": base64.b64encode(host_line.encode("utf-8")).decode("ascii")}
+    )
+    assert "ssh-ed25519" in guest_exec_stdout(host_plain)
+    assert "ssh-ed25519" in guest_exec_stdout("plugin warning\n" + host_b64)
+    assert audit_no_authorized_keys("")["key_count"] == 0
     assert audit_ssh_names(["authorized_keys", "known_hosts"])["state"] == "clean"
     intended = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureHomelabRootKey homelab_root\n"
     extra = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureUnexpectedKey other\n"
@@ -467,6 +511,8 @@ def self_test():
         lambda: bind_agent_network(agent, "10.92.3.88"),
         lambda: public_host_key_line("10.92.3.89", "not-a-key"),
         lambda: public_host_key_line("10.92.3.89", "ssh-ed25519 AAA PRIVATE KEY"),
+        lambda: guest_exec_stdout('{"exitcode": 0, "out-data": ""}'),
+        lambda: audit_no_authorized_keys(intended),
         lambda: audit_ssh_names(["authorized_keys", "id_ed25519"]),
         lambda: audit_ssh_names(["authorized_keys", "github_deploy"]),
         lambda: audit_authorized_keys(intended + extra, intended),
@@ -526,6 +572,8 @@ def main(argv):
     elif command == "audit-authorized-keys":
         intended_text = open(argv[2], encoding="utf-8").read()
         json.dump(audit_authorized_keys(stdin, intended_text), sys.stdout)
+    elif command == "audit-no-authorized-keys":
+        json.dump(audit_no_authorized_keys(stdin), sys.stdout)
     elif command == "merge-authorized-keys":
         intended_text = open(argv[2], encoding="utf-8").read()
         sys.stdout.write(merge_authorized_keys(stdin, intended_text))

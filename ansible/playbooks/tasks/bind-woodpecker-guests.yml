@@ -390,12 +390,43 @@
           if [ -d /home/ubuntu/.ssh ]; then
             ls -1 /home/ubuntu/.ssh
           fi
+      register: woodpecker_live_vm_ubuntu_ssh_names
+      changed_when: false
+
+    - name: Default ubuntu SSH files are expected and preserved
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - audit-ssh-names
+        stdin: "{{ woodpecker_live_vm_ubuntu_ssh_names.stdout }}"
+      changed_when: false
+
+    - name: Read default ubuntu authorized keys without changing files
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -i
+          - "{{ homelab_root_key }}"
+          - -o
+          - BatchMode=yes
+          - -o
+          - IdentitiesOnly=yes
+          - -o
+          - StrictHostKeyChecking=yes
+          - -o
+          - "UserKnownHostsFile={{ woodpecker_work_dir }}/ci-01.known_hosts"
+          - -o
+          - GlobalKnownHostsFile=/dev/null
+          - "root@{{ ci_worker_ip }}"
+          - bash
+          - -s
+        stdin: |
+          set -euo pipefail
           if [ -f /home/ubuntu/.ssh/authorized_keys ]; then
-            echo ubuntu-authorized-keys-present
             cat /home/ubuntu/.ssh/authorized_keys
           fi
           if [ -f /home/ubuntu/.ssh/authorized_keys2 ]; then
-            echo ubuntu-authorized-keys2-present
             cat /home/ubuntu/.ssh/authorized_keys2
           fi
       register: woodpecker_live_vm_ubuntu_ssh
@@ -403,8 +434,11 @@
       no_log: true
 
     - name: Default ubuntu user has no authorized keys
-      ansible.builtin.assert:
-        that:
-          - "'ubuntu-authorized-keys-present' not in woodpecker_live_vm_ubuntu_ssh.stdout"
-          - "'ubuntu-authorized-keys2-present' not in woodpecker_live_vm_ubuntu_ssh.stdout"
-        fail_msg: "Unexpected ubuntu authorized_keys exist and were left in place."
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/woodpecker-guest-bind.py"
+          - audit-no-authorized-keys
+        stdin: "{{ woodpecker_live_vm_ubuntu_ssh.stdout }}"
+      changed_when: false
+      no_log: true

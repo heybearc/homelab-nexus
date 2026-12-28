@@ -99,6 +99,11 @@ if grep -q 'qm cloudinit dump.*user' "$CREATE_WORKER"; then
   exit 1
 fi
 grep -q 'audit-authorized-keys' "$CREATE_LXC"
+grep -q 'audit-no-authorized-keys' "$ROOT/ansible/playbooks/tasks/bind-woodpecker-guests.yml"
+if grep -q 'ubuntu-authorized-keys-present' "$ROOT/ansible/playbooks/tasks/bind-woodpecker-guests.yml"; then
+  echo "bind-treats-empty-ubuntu-authorized-keys-as-unexpected"
+  exit 1
+fi
 grep -q 'systemctl restart docker' "$WORKER"
 grep -q 'systemctl restart docker' "$CONTROLLER"
 grep -q 'set -euo pipefail' "$WORKER"
