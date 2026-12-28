@@ -6,23 +6,32 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ## Today
 
 ### Focus
-- Remaining updates when asked: Windows CU, TrueNAS 25.10.10, third-party apps, Quote Builder CT200 OS hop.
+- Finish dc-01 December CU and PBS catch-up. TrueNAS 25.10.10 waits for Saturday.
 
 ### Discoveries / Notes
 - 2026-12-27 Linux guests and prox1/2/3 were patched. Hosts are PVE 9.3.1 on kernel 7.0.14-36-pve. Windows VMs were skipped.
-- Quote Builder LIVE is GREEN CT201 on Ubuntu 26.04. STANDBY BLUE CT200 is still Ubuntu 22.04 and Node 22.24.0.
+- Quote Builder LIVE is GREEN CT201. STANDBY BLUE CT200 hopped to Ubuntu 26.04.1 and Node 26.15.1 on 2026-12-28. Traffic was not switched.
 - Postgres primary is CT131 with VIP 10.92.3.23. CT151 is streaming on replica_151. prox1 10.92.3.201 is pg_receivewal.
 - NPM OpenResty is nginx plus LuaJIT. The OpenResty apt repo was paused for the Debian upgrade, then restored.
 - Zammad app already uses shared Postgres. Leftover local zammad-zammad-postgresql-1 is unused. Chatwoot stays on local pgvector Postgres unless a planned window moves it.
 - Host reboots needed guest recovery: Chatwoot Docker, Technitium, AdGuard, Zammad Docker, CT133 eth0, CT151 systemd, and several blue-green apps.
+- 2026-12-28: prox1 patch-cadence.sh missing quote on the DevAscent promote line was repaired; Monday check rc=0.
+- PBS VM110 lost network and guest agent overnight; hard stop/start restored ping, SSH, 8007, and agent. Catch-up backups needed `/etc/patch-cadence/backup-retry.state` cleared because overnight retries were marked while PBS was down.
+- CT209 apt failed until AdGuard 10.92.3.11 was added beside Technitium. LIVE Node upgrades used `pm2 restart`/`resurrect`, not `pm2 update`.
+- Vaultwarden listens on host 8080. Grafana 13.4.1 needed the official deb because apt candidate stayed 13.3.2.
+- CT200 hop left the quote app on deleted Node 22; `pm2 restart` moved it to Node 26.15.1.
+- VM105 Windows Update search fails with 0x80240032 until wuauserv is restarted. Defender KB2267602 then installed, pending=0.
+- VM106 CU installed and rebooted; Tailscale, windows_exporter, and QEMU-GA are running; pending=0. VM107 Defender installed, pending=0.
 
 ### Decisions to Promote
 - 
 
 ### Blockers / Risks
 - Do not restart Postgres primary CT131 outside the Monday procedure.
-- Do not apply remaining Windows, TrueNAS, or third-party updates until asked.
-- prox1 patch-cadence.sh still fails syntax check at the DevAscent promote line.
+- TrueNAS 25.10.10 reboot stays Saturday.
+- dc-01 December CU still installing. Do not start Server 2025 Setup.
+- PBS catch-up retry still running; last guest CT135.
+- Do not switch LIVE traffic.
 
 ### Links / Commands
 - 

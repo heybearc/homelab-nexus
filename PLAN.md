@@ -27,7 +27,8 @@
 - [x] Technitium, AdGuard, Plex, Jellyfin NVIDIA, and DevAscent OS hops (2026-12-25). QuantShift v1 CT100/101/137/138 stopped, archived, not offboarded.
 - [x] Postgres Debian 13 hop (2026-12-25). CT151 primary, CT131 replica, PostgreSQL 17.12.
 - [x] Linux guest and Proxmox host patch (2026-12-27). Windows VMs skipped. Hosts on PVE 9.3.1 / kernel 7.0.14-36. Quote Builder LIVE switched to GREEN CT201.
-- [ ] Remaining updates: Windows CU, TrueNAS 25.10.10, third-party app versions, Quote Builder STANDBY CT200 Ubuntu 26.04 hop.
+- [x] Remaining updates except TrueNAS and dc-01 CU (2026-12-28). Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, Loki 3.7.11, n8n 2.50.20, Quote Builder CT200 Ubuntu 26.04 hop, Windows VM105/106/107.
+- [ ] dc-01 December CU still installing. TrueNAS 25.10.10 downloaded; apply Saturday.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -84,8 +85,8 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 ## Known Issues
 
 - **Postgres HA** — CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Both guests are Debian 13 and PostgreSQL 17.12. Do not restart CT131 outside the Monday procedure.
-- **Outstanding updates** — 2026-12-27 Linux and host patch done. Remaining: Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Uptime Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, TrueNAS 25.10.10, Windows CU. Quote Builder STANDBY CT200 is still Ubuntu 22.04.
-- **patch-cadence.sh** — prox1 copy fails syntax check at the DevAscent promote line.
+- **Outstanding updates** — 2026-12-28 Node, third-party apps, CT200 hop, and Windows VM105/106/107 done. Remaining: dc-01 December CU, TrueNAS 25.10.10 on Saturday, PBS catch-up retry.
+- **patch-cadence.sh** — prox1 copy repaired 2026-12-28; `bash -n` succeeds.
 - **Five client VMs still have no SSH**
 - **joel-win11** — OS not installed
 - **Scrypted** — Baichuan disconnects under multi-stream load
