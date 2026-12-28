@@ -1,0 +1,189 @@
+---
+# INF-QA-001: qa-01 memory/CPU resize only.
+# Disk, Node, Playwright, and shared runner stay out of this play.
+# Default is plan-only and does not contact CT115.
+# Live apply stays on hold for independent review.
+#
+# Isolated mock:
+#   ansible-playbook playbooks/resize-qa-01-resources.yml \
+#     -e @group_vars/qa01_resize.yml -e qa01_mock_dir=/tmp/qa01-resize-mock
+#
+# Live apply is forbidden until review.
+
+- name: qa-01 memory/CPU resize
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../group_vars/qa01_resize.yml
+  tasks:
+    - name: Default write guards stay false
+      ansible.builtin.assert:
+        that:
+          - qa01_apply is boolean or qa01_apply in [true, false, 'true', 'false', 'True', 'False']
+        fail_msg: "qa01_apply must be an explicit boolean"
+
+    - name: Refuse live CT115 contact unless independently enabled
+      ansible.builtin.debug:
+        msg: "Live CT115 SSH is disabled. Resize plan is local only."
+      when:
+        - not (qa01_allow_live | bool)
+        - qa01_mock_dir | length == 0
+
+    - name: Show the staged memory/CPU plan
+      ansible.builtin.debug:
+        msg:
+          - "CT{{ qa01_ctid }} {{ qa01_name }} @ {{ qa01_ip }} on {{ qa01_node }}"
+          - "Memory/CPU now {{ qa01_memory_current }} MiB / {{ qa01_cores_current }} vCPU; staged {{ qa01_memory }} MiB / {{ qa01_cores }} vCPU"
+          - "Disk stays {{ qa01_disk_current }}G. Runtime stays unchanged."
+          - "Apply={{ qa01_apply }} allow_live={{ qa01_allow_live }} rollback={{ qa01_rollback }} check_mode={{ ansible_check_mode }}"
+          - "Mock={{ qa01_mock_dir | default('') }}"
+
+    - name: Check mode never writes
+      ansible.builtin.debug:
+        msg: "Check mode: resize write path stays closed"
+      when: ansible_check_mode
+
+    - name: Arm writes only for apply outside check mode
+      ansible.builtin.set_fact:
+        qa01_write_armed: "{{ (qa01_apply | bool) and (not ansible_check_mode) }}"
+        qa01_lease_acquired: false
+        qa01_lease_token: "resize-{{ 999999 | random }}"
+
+    - name: Isolated mock resize path
+      when:
+        - qa01_write_armed | bool
+        - qa01_mock_dir | length > 0
+      block:
+        - name: Require a free lease before this play takes it
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "lock={{ qa01_mock_dir }}/qa-01.job.lock; mkdir -p {{ qa01_mock_dir }}; if flock -n \"$lock\" true; then echo LEASE_FREE; else echo LEASE_BUSY; exit 1; fi"
+          changed_when: false
+
+        - name: Hold exclusive isolated lease across resize
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "QA_JOB_LOCK={{ qa01_mock_dir }}/qa-01.job.lock QA_LEASE_PIDFILE={{ qa01_mock_dir }}/qa-01.lease.pid QA_LEASE_TOKEN={{ qa01_lease_token }} {{ playbook_dir }}/files/qa-hold-lease.sh"
+          async: 120
+          poll: 0
+          register: qa01_resize_lease
+
+        - name: Wait until the isolated lease holder is running
+          ansible.builtin.wait_for:
+            path: "{{ qa01_mock_dir }}/qa-01.lease.pid"
+            timeout: 10
+
+        - name: Confirm this play owns the running lease holder
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "jid_rc=0; pid=$(tr -d '[:space:]' < {{ qa01_mock_dir }}/qa-01.lease.pid); cmd=$(tr '\\0' ' ' < /proc/$pid/cmdline 2>/dev/null || true); case \"$cmd\" in *qa-hold-lease.sh*) echo LEASE_OWNER_OK pid=$pid ;; *) echo LEASE_OWNER_FAIL pid=$pid cmd=$cmd; exit 1 ;; esac"
+          changed_when: false
+
+        - name: Fail if the lease holder already exited
+          ansible.builtin.async_status:
+            jid: "{{ qa01_resize_lease.ansible_job_id }}"
+          register: qa01_resize_lease_status
+
+        - name: Require the lease holder to still be running
+          ansible.builtin.assert:
+            that:
+              - not (qa01_resize_lease_status.finished | default(false) | bool)
+            fail_msg: "Resize lease holder exited before writes"
+
+        - name: Confirm this play owns the lease token
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "token=$(tr -d '[:space:]' < {{ qa01_mock_dir }}/qa-01.lease.pid.token); test \"$token\" = \"{{ qa01_lease_token }}\""
+          changed_when: false
+
+        - name: Mark the resize lease as acquired by this play
+          ansible.builtin.set_fact:
+            qa01_lease_acquired: true
+
+        - name: Prove isolated lease contention before resize
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "lock={{ qa01_mock_dir }}/qa-01.job.lock; if flock -n \"$lock\" true; then echo LEASE_FREE; exit 1; else echo LEASE_HELD; fi"
+          changed_when: false
+
+        - name: Require a fresh mock PBS backup
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-mock-resize.sh"
+              - require-fresh-backup
+              - "{{ qa01_pbs_max_age_hours | string }}"
+          environment:
+            QA_MOCK_DIR: "{{ qa01_mock_dir }}"
+          when: qa01_require_pbs_backup | bool
+
+        - name: Require idle mock guest
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-mock-resize.sh"
+              - require-idle
+          environment:
+            QA_MOCK_DIR: "{{ qa01_mock_dir }}"
+          when: qa01_require_idle | bool
+
+        - name: Mock memory/CPU resize
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-mock-resize.sh"
+              - resize
+              - "{{ qa01_memory | string }}"
+              - "{{ qa01_cores | string }}"
+          environment:
+            QA_MOCK_DIR: "{{ qa01_mock_dir }}"
+          when: not (qa01_rollback | bool)
+
+        - name: Mock memory/CPU rollback
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-mock-resize.sh"
+              - rollback
+          environment:
+            QA_MOCK_DIR: "{{ qa01_mock_dir }}"
+          when: qa01_rollback | bool
+
+        - name: Optional isolated failure after writes
+          ansible.builtin.fail:
+            msg: "forced isolated resize failure"
+          when: qa01_force_fail | default(false) | bool
+      always:
+        - name: Release isolated lease with verified ownership and bounded timeout
+          ansible.builtin.command:
+            argv:
+              - bash
+              - "{{ playbook_dir }}/files/qa-release-lease.sh"
+          environment:
+            QA_JOB_LOCK: "{{ qa01_mock_dir }}/qa-01.job.lock"
+            QA_LEASE_PIDFILE: "{{ qa01_mock_dir }}/qa-01.lease.pid"
+            QA_LEASE_TOKEN: "{{ qa01_lease_token }}"
+            QA_LEASE_TIMEOUT_SEC: "{{ qa01_lease_timeout_sec | string }}"
+          when:
+            - qa01_write_armed | bool
+            - qa01_mock_dir | length > 0
+            - qa01_lease_acquired | bool
+
+    - name: Refuse live writes in this revision
+      ansible.builtin.fail:
+        msg: "CT115 memory/CPU apply is on hold for independent review"
+      when:
+        - qa01_apply | bool
+        - qa01_allow_live | bool
+        - not ansible_check_mode
+        - qa01_mock_dir | length == 0

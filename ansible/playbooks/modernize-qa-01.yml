@@ -51,18 +51,28 @@
     - name: Arm writes only for apply outside check mode
       ansible.builtin.set_fact:
         qa01_write_armed: "{{ (qa01_apply | bool) and (not ansible_check_mode) }}"
+        qa01_lease_acquired: false
+        qa01_lease_token: "modernize-{{ 999999 | random }}"
 
     - name: Isolated write path
       when:
         - qa01_write_armed | bool
         - (qa01_fixture_dir | length > 0) or (qa01_mock_dir | length > 0)
       block:
+        - name: Require a free lease before this play takes it
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "dir={{ qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir }}; lock=$dir/qa-01.job.lock; mkdir -p \"$dir\"; if flock -n \"$lock\" true; then echo LEASE_FREE; else echo LEASE_BUSY; exit 1; fi"
+          changed_when: false
+
         - name: Hold exclusive isolated lease across writes
           ansible.builtin.command:
             argv:
               - bash
               - -lc
-              - "QA_JOB_LOCK={{ qa01_lease_dir }}/qa-01.job.lock QA_LEASE_PIDFILE={{ qa01_lease_dir }}/qa-01.lease.pid {{ playbook_dir }}/files/qa-hold-lease.sh"
+              - "QA_JOB_LOCK={{ qa01_lease_dir }}/qa-01.job.lock QA_LEASE_PIDFILE={{ qa01_lease_dir }}/qa-01.lease.pid QA_LEASE_TOKEN={{ qa01_lease_token }} {{ playbook_dir }}/files/qa-hold-lease.sh"
           vars:
             qa01_lease_dir: "{{ qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir }}"
           async: 120
@@ -73,6 +83,18 @@
           ansible.builtin.wait_for:
             path: "{{ (qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir) }}/qa-01.lease.pid"
             timeout: 10
+
+        - name: Confirm this play owns the lease token
+          ansible.builtin.command:
+            argv:
+              - bash
+              - -lc
+              - "dir={{ qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir }}; token=$(tr -d '[:space:]' < $dir/qa-01.lease.pid.token); test \"$token\" = \"{{ qa01_lease_token }}\""
+          changed_when: false
+
+        - name: Mark the isolated lease as acquired by this play
+          ansible.builtin.set_fact:
+            qa01_lease_acquired: true
 
         - name: Prove isolated lease contention before writes
           ansible.builtin.command:
@@ -145,9 +167,11 @@
           environment:
             QA_JOB_LOCK: "{{ (qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir) }}/qa-01.job.lock"
             QA_LEASE_PIDFILE: "{{ (qa01_fixture_dir if (qa01_fixture_dir | length > 0) else qa01_mock_dir) }}/qa-01.lease.pid"
+            QA_LEASE_TOKEN: "{{ qa01_lease_token }}"
             QA_LEASE_TIMEOUT_SEC: "{{ qa01_lease_timeout_sec | string }}"
           when:
             - qa01_write_armed | bool
+            - qa01_lease_acquired | bool
             - (qa01_fixture_dir | length > 0) or (qa01_mock_dir | length > 0)
 
     - name: Refuse a global Node swap

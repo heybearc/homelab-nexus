@@ -1,0 +1,17 @@
+node	playwright	chromium	launch	assert	ms	detail
+20.20.2	1.57.0	OK	OK	OK	634	/root/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome
+20.20.2	1.58.1	OK	OK	OK	658	/root/.cache/ms-playwright/chromium-1208/chrome-linux64/chrome
+20.20.2	1.58.2	OK	OK	OK	695	/root/.cache/ms-playwright/chromium-1208/chrome-linux64/chrome
+20.20.2	1.60.0	OK	OK	OK	694	/root/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome
+20.20.2	1.62.0	OK	OK	OK	692	/root/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome
+20.20.2	1.64.1	OK	OK	OK	1213	/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome
+20.20.2	1.65.1	OK	OK	OK	614	/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome
+20.20.2	1.66.1	OK	OK	OK	628	/root/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome
+26.15.1	1.57.0	OK	OK	OK	1140	/root/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome
+26.15.1	1.58.1	OK	OK	OK	914	/root/.cache/ms-playwright/chromium-1208/chrome-linux64/chrome
+26.15.1	1.58.2	OK	OK	OK	692	/root/.cache/ms-playwright/chromium-1208/chrome-linux64/chrome
+26.15.1	1.60.0	OK	OK	OK	735	/root/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome
+26.15.1	1.62.0	OK	OK	OK	718	/root/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome
+26.15.1	1.64.1	OK	OK	OK	632	/root/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome
+26.15.1	1.65.1	OK	OK	OK	596	/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome
+26.15.1	1.66.1	OK	OK	OK	591	/root/.cache/ms-playwright/chromium-1260/chrome-linux64/chrome
