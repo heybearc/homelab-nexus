@@ -29,6 +29,7 @@
 - [x] Linux guest and Proxmox host patch (2026-12-27). Windows VMs skipped. Hosts on PVE 9.3.1 / kernel 7.0.14-36. Quote Builder LIVE switched to GREEN CT201.
 - [x] Remaining updates except TrueNAS and dc-01 CU (2026-12-28). Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, Loki 3.7.11, n8n 2.50.20, Quote Builder CT200 Ubuntu 26.04 hop, Windows VM105/106/107.
 - [ ] dc-01 December CU still installing. TrueNAS 25.10.10 downloaded; apply Saturday.
+- [ ] PBS catch-up still open for CT153, CT200, CT196, CT185, and CT133 after leftover TrueNAS `@vzdump` snapshots were deleted.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)
@@ -85,7 +86,7 @@ The cadence in `documentation/PATCH-RINGS.md` is the update train. Sunday patche
 ## Known Issues
 
 - **Postgres HA** — CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Both guests are Debian 13 and PostgreSQL 17.12. Do not restart CT131 outside the Monday procedure.
-- **Outstanding updates** — 2026-12-28 Node, third-party apps, CT200 hop, and Windows VM105/106/107 done. Remaining: dc-01 December CU, TrueNAS 25.10.10 on Saturday, PBS catch-up retry.
+- **Outstanding updates** — 2026-12-28 Node, third-party apps, CT200 hop, and Windows VM105/106/107 done. Remaining: dc-01 December CU, TrueNAS 25.10.10 on Saturday, PBS vzdump rerun for CT153/200/196/185/133.
 - **patch-cadence.sh** — prox1 copy repaired 2026-12-28; `bash -n` succeeds.
 - **Five client VMs still have no SSH**
 - **joel-win11** — OS not installed

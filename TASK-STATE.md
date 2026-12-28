@@ -8,7 +8,7 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.15.1. Postgres is last. NVIDIA is 620.70.10. Bind-mount guests use a TrueNAS zvol snapshot, not `pct snapshot`. New Ansible deploys follow `documentation/CURRENT-STABLE-DEPLOYMENT.md` (D-HOMELAB-040).
 
 ### What I'm doing right now
-2026-12-28 remaining updates: Node 26.15.1, third-party apps, Quote Builder STANDBY CT200 Ubuntu 26.04 hop, and Windows CU on VM105/106/107 are done. dc-01 VM108 December CU is still installing. Catch-up PBS backups after the overnight PBS outage are still retrying, last on CT135. TrueNAS 25.10.10 stays downloaded for Saturday. Postgres stays 17.12: CT131 primary with VIP `10.92.3.23`. Traffic was not switched. dc-01 Server 2025 stays backlog.
+2026-12-28 remaining updates: Node 26.15.1, third-party apps, Quote Builder STANDBY CT200 Ubuntu 26.04 hop, and Windows CU on VM105/106/107 are done. dc-01 VM108 December CU is still installing (`pending=4`, TiWorker busy). Catch-up PBS retries finished except CT153, CT200, CT196, CT185, and CT133. Those five failed on leftover TrueNAS `@vzdump` snapshots; the snapshots are deleted and vzdump still needs a rerun. TrueNAS 25.10.10 stays downloaded for Saturday. Postgres stays 17.12: CT131 primary with VIP `10.92.3.23`. Traffic was not switched. dc-01 Server 2025 stays backlog.
 
 ### Recent completions
 - ✅ **Remaining upgrades and catch-up** — 2026-12-28. prox1 `patch-cadence.sh` syntax repaired; Monday check rc=0. PBS VM110 recovered after hard stop/start. Ubuntu apt security upgrades applied, including CT209 after AdGuard DNS fallback. Node 26.15.1 on remaining 26.x guests. Vaultwarden 1.38.0, Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, Loki 3.7.11, n8n 2.50.20, Zammad 7.3.1. Quote Builder STANDBY CT200 hopped to Ubuntu 26.04.1 and Node 26.15.1; LIVE remains GREEN CT201. Windows: VM105/106/107 pending=0. TrueNAS 25.10.10 not applied.
@@ -70,8 +70,8 @@
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. Finish dc-01 VM108 December CU install. Reboot only if Windows requires it. Do not start Server 2025 Setup.
-2. Finish catch-up PBS backup retry after the overnight PBS outage. Last seen retrying CT135.
+1. Rerun vzdump for CT153, CT200, CT196, CT185, and CT133. Leftover TrueNAS `@vzdump` snapshots are gone. `backup-retry.sh` already marked those guests for 2026-12-28, so a script rerun will skip them.
+2. Finish dc-01 VM108 December CU install. Reboot only if Windows requires it. Do not start Server 2025 Setup.
 3. TrueNAS 25.10.10 is downloaded. Apply on Saturday per PATCH-RINGS. Do not reboot TrueNAS on Monday.
 4. QuantShift v1 CT100/101/137/138 are stopped, `onboot=0`. Archived, not offboarded. Do not start them.
 5. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Both guests are Debian 13. Do not reboot the primary outside the Monday procedure.
@@ -118,8 +118,8 @@
 - **prox `hdd-pool`** — 2026-12-26 ONLINE. `ZAD8KXQN` is ONLINE after the 2026-12-19 resilver.
 - **NPM cert #30** — not attached to a live host. `adguard-2.cloudigan.net` cert is valid through 2027-01-02 (D-HOMELAB-007)
 - **Host packages** — 2026-12-27. prox1/2/3 are `pve-manager/9.3.1` on kernel `7.0.14-36-pve`, 0 pending dist-upgrade. NVIDIA 620.70.10 on prox1. TrueNAS 25.10.8 has 25.10.10 downloaded. PBS recovered 2026-12-28 and is 4.2.16. NPM OpenResty repo is restored after the Debian upgrade.
-- **dc-01 December CU** — 2026-12-28. VM108 still installing KB890830, KB5139776, Defender, and KB5143584. Guest-exec sometimes times out while TiWorker is busy.
-- **PBS catch-up** — 2026-12-28. Overnight vzdump failed while PBS VM110 was unreachable. Catch-up retry is still running.
+- **dc-01 December CU** — 2026-12-28. VM108 still installing KB890830, KB5139776, Defender, and KB5143584. Search still reports `pending=4`. TiWorker is busy. Guest-exec sometimes times out.
+- **PBS catch-up** — 2026-12-28. Overnight vzdump failed while PBS VM110 was unreachable. Catch-up retry succeeded for the other failed guests. CT153, CT200, CT196, CT185, and CT133 failed because leftover TrueNAS `@vzdump` snapshots already existed while Proxmox had no matching `vzdump` snapshot. Those five snapshots were deleted. vzdump has not been rerun yet.
 - **CT209 DNS** — 2026-12-28. Technitium queries from CT209 timed out. LXC nameserver is now `10.92.3.10 10.92.3.11`.
 - **Quote Builder OS** — 2026-12-28. LIVE GREEN CT201 and STANDBY BLUE CT200 are both Ubuntu 26.04.1 and Node 26.15.1. Traffic was not switched.
 - **cory-win 21H2** — 2026-12-26. VM107 is Windows 11 21H2 build 22000, which is out of servicing.
@@ -143,10 +143,10 @@
 ## Exact Next Command
 
 ```text
-# Finish dc-01 December CU, then remaining PBS catch-up backups. TrueNAS 25.10.10 waits for Saturday. Do not restart CT131 outside the Monday procedure. Do not switch LIVE.
+# Rerun vzdump for CT153 CT200 CT196 CT185 CT133, then finish dc-01 December CU. TrueNAS 25.10.10 waits for Saturday. Do not restart CT131 outside the Monday procedure. Do not switch LIVE.
 ```
 
-**Next action:** Poll dc-01 VM108 update install and reboot only if required. Finish PBS catch-up retry. TrueNAS 25.10.10 stays Saturday. Postgres primary is CT131. dc-01 Server 2025 work stays backlog. Leave the SG3428XMP unadopted. Commit the local current-stable policy and Ansible pins when ready.
+**Next action:** Rerun vzdump for CT153, CT200, CT196, CT185, and CT133. Then poll dc-01 VM108 and reboot only if required. TrueNAS 25.10.10 stays Saturday. Postgres primary is CT131. dc-01 Server 2025 work stays backlog. Leave the SG3428XMP unadopted. Commit the local current-stable policy and Ansible pins when ready.
 
 ---
 

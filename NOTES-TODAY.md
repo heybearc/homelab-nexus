@@ -6,7 +6,7 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 ## Today
 
 ### Focus
-- Finish dc-01 December CU and PBS catch-up. TrueNAS 25.10.10 waits for Saturday.
+- Rerun PBS vzdump for CT153/200/196/185/133, then finish dc-01 December CU. TrueNAS 25.10.10 waits for Saturday.
 
 ### Discoveries / Notes
 - 2026-12-27 Linux guests and prox1/2/3 were patched. Hosts are PVE 9.3.1 on kernel 7.0.14-36-pve. Windows VMs were skipped.
@@ -22,6 +22,9 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 - CT200 hop left the quote app on deleted Node 22; `pm2 restart` moved it to Node 26.15.1.
 - VM105 Windows Update search fails with 0x80240032 until wuauserv is restarted. Defender KB2267602 then installed, pending=0.
 - VM106 CU installed and rebooted; Tailscale, windows_exporter, and QEMU-GA are running; pending=0. VM107 Defender installed, pending=0.
+- Catch-up PBS retries succeeded for most overnight failures. CT153, CT200, CT196, CT185, and CT133 failed in about 4 seconds with TrueNAS EEXIST on leftover `@vzdump` snapshots. Proxmox had no matching `vzdump` snapshot. Those five snapshots had no clones and were deleted. TrueNAS now has no remaining `@vzdump` snapshots.
+- `backup-retry.sh` marks a guest before vzdump, so today's retry will skip those five. Rerun vzdump directly.
+- dc-01 VM108 still reports `pending=4` for KB890830, KB5139776, Defender, and KB5143584. TiWorker is busy.
 
 ### Decisions to Promote
 - 
@@ -30,7 +33,7 @@ purpose: Scratchpad for today's discoveries (promote on /checkpoint)
 - Do not restart Postgres primary CT131 outside the Monday procedure.
 - TrueNAS 25.10.10 reboot stays Saturday.
 - dc-01 December CU still installing. Do not start Server 2025 Setup.
-- PBS catch-up retry still running; last guest CT135.
+- PBS vzdump still needed for CT153, CT200, CT196, CT185, and CT133.
 - Do not switch LIVE traffic.
 
 ### Links / Commands
