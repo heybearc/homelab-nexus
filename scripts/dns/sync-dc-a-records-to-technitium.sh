@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # One-shot: sync cloudigan.net A records from dc-01 → Technitium (lab SoT).
 # Safe to re-run (overwrite=true). Does not delete Technitium-only records.
+# Standby catch-up uses normal AXFR/NOTIFY. This script does not force a resync.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC1091
 [[ -f "$ROOT/.env" ]] && set -a && source "$ROOT/.env" && set +a
 
@@ -10,7 +12,8 @@ TECHNITIUM_URL="${TECHNITIUM_URL:-http://10.92.3.10:5380}"
 : "${TECHNITIUM_API_TOKEN:?Set TECHNITIUM_API_TOKEN}"
 
 TMP="$(mktemp)"
-trap 'rm -f "$TMP"' EXIT
+ADDED="$(mktemp)"
+trap 'rm -f "$TMP" "$ADDED"' EXIT
 
 B64=$(printf '%s' 'Get-DnsServerResourceRecord -ZoneName cloudigan.net -RRType A | ForEach-Object { Write-Output ($_.HostName + "|" + $_.RecordData.IPv4Address.IPAddressToString) }' | iconv -f UTF-8 -t UTF-16LE | base64)
 ssh -o BatchMode=yes -o ConnectTimeout=20 dc-01 \
@@ -19,9 +22,10 @@ ssh -o BatchMode=yes -o ConnectTimeout=20 dc-01 \
 
 echo "Exported $(wc -l < "$TMP") A records from dc-01"
 
-python3 - "$TMP" <<'PY'
+python3 - "$TMP" "$ADDED" <<'PY'
 import json, os, sys, urllib.parse, urllib.request
 path = sys.argv[1]
+added_path = sys.argv[2]
 tok = os.environ["TECHNITIUM_API_TOKEN"]
 base = os.environ.get("TECHNITIUM_URL", "http://10.92.3.10:5380").rstrip("/")
 
@@ -48,6 +52,7 @@ for rec in (d.get("response") or {}).get("records") or []:
         tech.add(name[: -len(".cloudigan.net")].lower())
 
 added = 0
+added_names = []
 for line in open(path):
     line = line.strip()
     if "|" not in line:
@@ -67,11 +72,13 @@ for line in open(path):
     print(f"{resp.get('status')}: {fqdn} -> {ip} {resp.get('errorMessage','')}")
     if resp.get("status") == "ok":
         added += 1
+        added_names.append(fqdn)
 print(f"done added={added}")
+with open(added_path, "w", encoding="utf-8") as fh:
+    fh.write("\n".join(added_names) + ("\n" if added_names else ""))
 PY
 
-# Resync standby if token present
-if [[ -n "${TECHNITIUM_STANDBY_API_TOKEN:-}" ]]; then
-  curl -sS "${TECHNITIUM_STANDBY_URL:-http://10.92.3.203:5380}/api/zones/resync?token=${TECHNITIUM_STANDBY_API_TOKEN}&zone=cloudigan.net" \
-    | python3 -c "import sys,json; d=json.load(sys.stdin); print('standby_resync', d.get('status'))"
-fi
+# Bounded read-only check: authoritative A answers + SOA parity. Fail on drift.
+python3 "$SCRIPT_DIR/verify-technitium-replication.py" \
+  --zone cloudigan.net \
+  --names-file "$ADDED"
