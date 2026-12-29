@@ -1,6 +1,6 @@
 # homelab-nexus Plan
 
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 **Current phase:** Omada gateway. Access points are in Cloudigan Lab on CT142. Gateway adopt is still open.
 **Status:** Access points moved into Cloudigan Lab. SG3428XMP has never appeared. ER7206 is still standalone. Zvol cutover is in progress.
 
@@ -30,6 +30,7 @@
 - [x] Remaining updates except TrueNAS and dc-01 CU (2026-12-28). Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, Loki 3.7.11, n8n 2.50.20, Quote Builder CT200 Ubuntu 26.04 hop, Windows VM105/106/107.
 - [ ] dc-01 December CU still installing. TrueNAS 25.10.10 downloaded; apply Saturday.
 - [ ] PBS catch-up still open for CT153, CT200, CT196, CT185, and CT133 after leftover TrueNAS `@vzdump` snapshots were deleted.
+- [x] DevAscent Woodpecker native CI advisory path (2026-12-29). Pipeline 11 passed on `67b3bc3`. qa-01 classified gate remains release authority. Candidate branch is local and unpushed. LIVE was not switched.
 
 ### Completed This Phase
 - ✅ Cluster NFS on vlan 922, server `10.92.2.200` (2026-09-30)

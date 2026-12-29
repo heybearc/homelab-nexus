@@ -1,6 +1,6 @@
 # Task State - homelab-nexus
 
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 ---
 
@@ -8,9 +8,10 @@
 **Fleet OS upgrade** — launched 2026-11-21. Stable targets only: Debian 13, Ubuntu 26.04, Node 26.15.1. Postgres is last. NVIDIA is 620.70.10. Bind-mount guests use a TrueNAS zvol snapshot, not `pct snapshot`. New Ansible deploys follow `documentation/CURRENT-STABLE-DEPLOYMENT.md` (D-HOMELAB-040).
 
 ### What I'm doing right now
-2026-12-28 remaining updates: Node 26.15.1, third-party apps, Quote Builder STANDBY CT200 Ubuntu 26.04 hop, and Windows CU on VM105/106/107 are done. dc-01 VM108 December CU is still installing (`pending=4`, TiWorker busy). Catch-up PBS retries finished except CT153, CT200, CT196, CT185, and CT133. Those five failed on leftover TrueNAS `@vzdump` snapshots; the snapshots are deleted and vzdump still needs a rerun. TrueNAS 25.10.10 stays downloaded for Saturday. Postgres stays 17.12: CT131 primary with VIP `10.92.3.23`. Traffic was not switched. dc-01 Server 2025 stays backlog.
+INF-CI-001 DevAscent Woodpecker native CI is advisory-complete on `67b3bc3d673227772afa73ca452e978fb5281df9`. Pipeline 11 passed `devascent-full`, `devascent-r412`, and `devascent-shadow`. qa-01 classified gate `/opt/tests/results/20261229-135857-release-gate` passed. Comparison is advisory. qa-01 remains release authority. Candidate branch `review/inf-ci-001-job-isolation` is local at `3d3908b` and was not pushed. HOLD LIVE. Fleet OS leftovers from 2026-12-28 remain: PBS vzdump rerun for CT153/200/196/185/133, dc-01 December CU, TrueNAS 25.10.10 on Saturday.
 
 ### Recent completions
+- ✅ **INF-CI-001 DevAscent native CI** — 2026-12-29. Pipeline 9 on `ff6aeb1` failed `isolated-full` with Prisma P2028 after R4.11. App fix `67b3bc3` stops leftover Next isolates before R4.12. Pipeline 11 passed the same parallel full+R412 condition: R4.11 6, R4.12 49, `SHADOW_FULL_OK`. qa-01 classified PASS. Comparison advisory OK. Traffic was not switched. Candidate commits `8f2abb3` and `3d3908b` stay local.
 - ✅ **Remaining upgrades and catch-up** — 2026-12-28. prox1 `patch-cadence.sh` syntax repaired; Monday check rc=0. PBS VM110 recovered after hard stop/start. Ubuntu apt security upgrades applied, including CT209 after AdGuard DNS fallback. Node 26.15.1 on remaining 26.x guests. Vaultwarden 1.38.0, Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, Loki 3.7.11, n8n 2.50.20, Zammad 7.3.1. Quote Builder STANDBY CT200 hopped to Ubuntu 26.04.1 and Node 26.15.1; LIVE remains GREEN CT201. Windows: VM105/106/107 pending=0. TrueNAS 25.10.10 not applied.
 - ✅ **Linux guest and host patch** — 2026-12-27. Quote Builder LXC packages upgraded. LIVE switched to GREEN CT201. Remaining Linux LXCs upgraded except Windows VMs 105–108. prox1/2/3 dist-upgraded and rebooted onto `9.3.1` / `7.0.14-36-pve`. NPM OpenResty repo was paused for the Debian upgrade, then restored. CT151 rebuilt as replica after the host window. qa-01 Quote Builder gate passed 54/54 on STANDBY before the later LIVE switch. Windows CU, TrueNAS 25.10.10, and third-party app version bumps were not applied.
 - ✅ **Outstanding update inventory** — 2026-12-26. Live check of hosts, guests, Windows, TrueNAS, Node, and third-party apps. No DB major upgrade is required. n8n 2.49.7 does not need an upgrade to stay on PostgreSQL 17. Quote Builder LIVE CT200 is the remaining running Linux OS hop. Security backlog includes Node 26.15.1, Vaultwarden 1.38.0, Zammad 7.3.1, Uptime Kuma 2.5.13, Grafana 13.4.1, Prometheus 3.17.0, TrueNAS 25.10.10, and the December Windows CU on dc-01 and cloudy-renvis01. Nothing was applied.
@@ -70,13 +71,14 @@
 - ✅ **adguard-2** — TrueNAS Docker `adguard-standby` renamed to `adguard-2` at `10.92.3.204` without a restart (2026-10-04)
 
 ### Next steps
-1. Rerun vzdump for CT153, CT200, CT196, CT185, and CT133. Leftover TrueNAS `@vzdump` snapshots are gone. `backup-retry.sh` already marked those guests for 2026-12-28, so a script rerun will skip them.
-2. Finish dc-01 VM108 December CU install. Reboot only if Windows requires it. Do not start Server 2025 Setup.
-3. TrueNAS 25.10.10 is downloaded. Apply on Saturday per PATCH-RINGS. Do not reboot TrueNAS on Monday.
-4. QuantShift v1 CT100/101/137/138 are stopped, `onboot=0`. Archived, not offboarded. Do not start them.
-5. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Both guests are Debian 13. Do not reboot the primary outside the Monday procedure.
-6. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
-7. Chatwoot stays on local pgvector Postgres unless a planned window moves it. Zammad app already uses shared Postgres; leftover local `zammad-zammad-postgresql-1` is unused.
+1. Review local candidate `review/inf-ci-001-job-isolation` (`3d3908b`). Do not push, ship, sync, or switch LIVE unless asked. qa-01 remains release authority.
+2. Rerun vzdump for CT153, CT200, CT196, CT185, and CT133. Leftover TrueNAS `@vzdump` snapshots are gone. `backup-retry.sh` already marked those guests for 2026-12-28, so a script rerun will skip them.
+3. Finish dc-01 VM108 December CU install. Reboot only if Windows requires it. Do not start Server 2025 Setup.
+4. TrueNAS 25.10.10 is downloaded. Apply on Saturday per PATCH-RINGS. Do not reboot TrueNAS on Monday.
+5. QuantShift v1 CT100/101/137/138 are stopped, `onboot=0`. Archived, not offboarded. Do not start them.
+6. Postgres stays 17.12 (D-HOMELAB-024). CT131 is primary and holds VIP `10.92.3.23`. CT151 is streaming on `replica_151`. Both guests are Debian 13. Do not reboot the primary outside the Monday procedure.
+7. Leave CT100 and CT101 on `truenas-zvol`. Pre-build ER7206 WAN, LAN, DHCP, and leave ACLs at defaults. SG3428XMP inform URL is `10.92.0.34?dPort=29810&mPort=29814&omadacId=a23a83fab1d245662222e987420d81e7`. Do not adopt until it actually sends discovery.
+8. Chatwoot stays on local pgvector Postgres unless a planned window moves it. Zammad app already uses shared Postgres; leftover local `zammad-zammad-postgresql-1` is unused.
 
 ### Queued
 - **Chatwoot site widget** — later `cloudigan-www` session replaces `ZammadChatWidget`.
@@ -143,10 +145,10 @@
 ## Exact Next Command
 
 ```text
-# Rerun vzdump for CT153 CT200 CT196 CT185 CT133, then finish dc-01 December CU. TrueNAS 25.10.10 waits for Saturday. Do not restart CT131 outside the Monday procedure. Do not switch LIVE.
+# Review local candidate review/inf-ci-001-job-isolation at 3d3908b. Do not push or switch LIVE. Then rerun vzdump for CT153 CT200 CT196 CT185 CT133.
 ```
 
-**Next action:** Rerun vzdump for CT153, CT200, CT196, CT185, and CT133. Then poll dc-01 VM108 and reboot only if required. TrueNAS 25.10.10 stays Saturday. Postgres primary is CT131. dc-01 Server 2025 work stays backlog. Leave the SG3428XMP unadopted. Commit the local current-stable policy and Ansible pins when ready.
+**Next action:** Review the local INF-CI-001 candidate. Do not push, ship, sync, or switch LIVE. qa-01 remains release authority. Then rerun vzdump for CT153, CT200, CT196, CT185, and CT133.
 
 ---
 
