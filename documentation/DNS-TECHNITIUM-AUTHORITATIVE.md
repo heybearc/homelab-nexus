@@ -92,4 +92,4 @@ set -a && source .env && set +a
 ./scripts/dns/sync-dc-a-records-to-technitium.sh
 ```
 
-Requires `TECHNITIUM_API_TOKEN`. After primary updates, the sync script checks primary and standby authoritative A answers and SOA serials. It retries briefly for normal replication lag and fails on drift. Standby catch-up uses AXFR/NOTIFY.
+Requires `TECHNITIUM_API_TOKEN`. The sync script exits nonzero if any primary API add fails. After primary updates, it checks primary and standby authoritative A answers against the intended IPs and compares SOA serials. Empty or invalid answers fail. It retries briefly for normal replication lag and fails on drift. Standby catch-up uses AXFR/NOTIFY.
